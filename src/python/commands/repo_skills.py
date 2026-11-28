@@ -105,6 +105,12 @@ class RepoSkillsMixin(BaseSpace):
                 f"Skill {name} is Shown in {skills.CLAUDE.name}: it can't express its level"
             )
 
+    def _refuse_repo_skills(self) -> None:
+        if found := repo_skills.refusals(self._get_repo_skills()):
+            for reason in found:
+                console.error(reason)
+            raise typer.Exit(1)
+
     @command(
         name="sync",
         group_name=SKILLS_GROUP,
@@ -114,6 +120,7 @@ class RepoSkillsMixin(BaseSpace):
         root = Path.cwd()
         if not self._has_repo_skills(root):
             return
+        self._refuse_repo_skills()
         dry_run = self.ctx.dry_run
         if not dry_run:
             self._write_repo_skills_files(root)
@@ -206,6 +213,7 @@ class RepoSkillsMixin(BaseSpace):
         root = Path.cwd()
         if not self._has_repo_skills(root):
             return
+        self._refuse_repo_skills()
         if drift := self._repo_skills_drift(root):
             for reason in drift:
                 console.error(reason)

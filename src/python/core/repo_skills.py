@@ -27,6 +27,15 @@ def repo_manifest(
     }
 
 
+def refusals(declared: Iterable[skills.Skill]) -> list[str]:
+    """Why these declarations can't be Repo skills; empty when they can."""
+    found: list[str] = []
+    # a trial skill is a Global skill used from a checkout; a repo commits its copy
+    if trial := sorted(s.name for s in declared if s.trial):
+        found.append(f"trial is only for Global skills: {', '.join(trial)}")
+    return found
+
+
 POLICY_FILE = "apm-policy.yml"
 # Strays: any folder in .agents/skills the lock does not list fails the audit
 POLICY: dict[str, Any] = {
