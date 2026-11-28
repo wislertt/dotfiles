@@ -7,7 +7,8 @@ import pytest
 import yaml
 
 from src.python import bakefile
-from src.python.commands import machine
+from src.python.commands import machine, private_skills
+from src.python.commands.public_skills import PublicSkillsMixin
 from src.python.core import repo, signing
 from src.python.core.skills import GitSkill, Level, Skill
 from tests.unit.conftest import FakeCtx
@@ -138,3 +139,167 @@ def test_apm_is_a_mise_tool_at_latest(bakebook: bakefile.MyBakebook) -> None:
     mise = tomllib.loads((repo.ROOT / "mise.toml").read_text())
     assert mise["tools"]["apm"] == "latest"
     assert "apm" in bakebook._get_required_cli_tools()
+
+
+TDD_LOCKED = {
+    "repo_url": "mattpocock/skills",
+    "host": "github.com",
+    "resolved_ref": "main",
+    "virtual_path": "skills/engineering/tdd",
+}
+GRILLING_LOCKED = {
+    "repo_url": "mattpocock/skills",
+    "host": "github.com",
+    "resolved_ref": "v1.3.2",
+    "virtual_path": "skills/productivity/grilling",
+    "constraint": "^1.3.0",
+}
+TIDY_LOCKED = {
+    "repo_url": "team/skills",
+    "host": "gitlab.example",
+    "resolved_ref": "v2.1.0",
+    "virtual_path": "skills/tidy",
+    "constraint": "^2.0.0",
+}
+
+
+@pytest.fixture
+def private_apm(fake_repo: Path, home: Path) -> Path:
+    """The private companion's APM_HOME, with the companion checked out."""
+    del home
+    (fake_repo / "private" / "src").mkdir(parents=True)
+    return fake_repo / "private" / "src" / "lib" / "apm"
+
+
+def _commit(apm_home: Path, entries: list[str | dict[str, str]], deps: list) -> None:
+    apm_home.mkdir(parents=True, exist_ok=True)
+    manifest = {
+        "name": "global-skills",
+        "version": "0.0.0",
+        "targets": ["agent-skills"],
+        "dependencies": {"apm": entries},
+    }
+    (apm_home / "apm.yml").write_text(yaml.safe_dump(manifest, sort_keys=False))
+    (apm_home / "apm.lock.yaml").write_text(yaml.safe_dump({"dependencies": deps}))
+
+
+CURRENT = [
+    {
+        "git": "https://gitlab.example/team/skills.git",
+        "path": "skills/tidy",
+        "ref": "^2.0.0",
+    },
+    "mattpocock/skills/skills/productivity/grilling#^1.3.0",
+]
+
+
+def test_with_private_setup_installs_exactly_what_the_lock_says(
+    bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, private_apm: Path
+) -> None:
+    _commit(private_apm, CURRENT, [GRILLING_LOCKED, TIDY_LOCKED])
+    bakebook._setup_dotfiles()
+    assert _apm_runs(fake_ctx) == [
+        (["apm", "install", "-g", "--frozen"], {"APM_HOME": str(private_apm)})
+    ]
+
+
+def test_with_private_a_dropped_declaration_is_relocked_and_removed(
+    bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, private_apm: Path
+) -> None:
+    tdd = "mattpocock/skills/skills/engineering/tdd#main"
+    _commit(private_apm, [*CURRENT, tdd], [GRILLING_LOCKED, TIDY_LOCKED, TDD_LOCKED])
+    bakebook._setup_dotfiles()
+    # --frozen keeps a package the lock still holds; only a plain install drops it from the lock
+    assert _apm_runs(fake_ctx) == [
+        (["apm", "install", "-g"], {"APM_HOME": str(private_apm)})
+    ]
+    manifest = yaml.safe_load((private_apm / "apm.yml").read_text())
+    assert manifest["dependencies"]["apm"] == CURRENT
+
+
+def test_with_private_and_no_lock_yet_setup_writes_the_manifest_there_and_locks(
+    bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, private_apm: Path, home: Path
+) -> None:
+    bakebook._setup_dotfiles()
+    assert _apm_runs(fake_ctx) == [
+        (["apm", "install", "-g"], {"APM_HOME": str(private_apm)})
+    ]
+    assert (private_apm / "apm.yml").is_file()
+    assert not _apm_home(home).exists()
+
+
+def test_with_private_lint_passes_when_manifest_and_lock_are_current(
+    bakebook: bakefile.MyBakebook, private_apm: Path
+) -> None:
+    _commit(private_apm, CURRENT, [GRILLING_LOCKED, TIDY_LOCKED])
+    bakebook._lint_global_skills()
+
+
+def test_with_private_lint_fails_when_the_committed_manifest_is_stale(
+    bakebook: bakefile.MyBakebook, private_apm: Path
+) -> None:
+    _commit(private_apm, CURRENT[1:], [GRILLING_LOCKED])
+    with pytest.raises(SystemExit, match="apm.yml"):
+        bakebook._lint_global_skills()
+
+
+def test_with_private_lint_fails_when_the_lock_no_longer_matches_the_manifest(
+    bakebook: bakefile.MyBakebook, private_apm: Path
+) -> None:
+    _commit(private_apm, CURRENT, [GRILLING_LOCKED])
+    with pytest.raises(SystemExit, match="apm.lock.yaml"):
+        bakebook._lint_global_skills()
+
+
+def test_with_private_lint_fails_when_there_is_no_lock(
+    bakebook: bakefile.MyBakebook, private_apm: Path
+) -> None:
+    _commit(private_apm, CURRENT, [])
+    (private_apm / "apm.lock.yaml").unlink()
+    with pytest.raises(SystemExit, match="apm.lock.yaml"):
+        bakebook._lint_global_skills()
+
+
+def test_without_private_lint_checks_no_manifest(
+    bakebook: bakefile.MyBakebook, home: Path
+) -> None:
+    del home
+    bakebook._lint_global_skills()
+
+
+def test_lint_runs_the_global_skills_check(
+    bakebook: bakefile.MyBakebook, private_apm: Path
+) -> None:
+    del private_apm
+    with (
+        patch("bakelib.space.PythonSpace._lint_fast"),
+        patch.object(bakefile.MyBakebook, "_lint_shell"),
+        patch.object(bakefile.MyBakebook, "_assert_global_fnox_empty"),
+        patch.object(bakefile.MyBakebook, "_lint_brewfiles"),
+        patch.object(bakefile.MyBakebook, "_lint_secret_writers"),
+        pytest.raises(SystemExit, match="apm.yml"),
+    ):
+        bakebook._lint_fast()
+
+
+def test_the_private_mixin_adds_its_declarations_to_the_public_ones(
+    fake_repo: Path,
+) -> None:
+    module = fake_repo / "private" / "src" / "python" / "global_skills.py"
+    module.parent.mkdir(parents=True)
+    module.write_text(
+        "from src.python.commands.public_skills import PublicSkillsMixin\n"
+        "from src.python.core.skills import Level, Skill\n\n\n"
+        "class PrivateSkillsMixin(PublicSkillsMixin):\n"
+        "    def _get_global_skills(self):\n"
+        "        return super()._get_global_skills() | {\n"
+        '            Skill("owner/own/src/skills/commit#main", Level.SHOWN)\n'
+        "        }\n"
+    )
+    mixin = private_skills.global_skills_mixin(fake_repo)
+    declared = {s.name for s in mixin._get_global_skills(object.__new__(mixin))}
+    assert {"commit", "grilling"} <= declared
+
+
+def test_without_private_the_public_declarations_stand_alone(fake_repo: Path) -> None:
+    assert private_skills.global_skills_mixin(fake_repo) is PublicSkillsMixin

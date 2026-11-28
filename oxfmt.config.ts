@@ -6,5 +6,8 @@ export default {
     printWidth: 105,
     ignorePatterns: [
         // (editable)
+        // apm hashes these; reformatting breaks the lock
+        "**/apm.yml",
+        "**/apm.lock.yaml",
     ],
 }
