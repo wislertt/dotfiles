@@ -55,10 +55,26 @@ class GlobalSkillsMixin(BaseSpace):
             skills.write_manifest(apm_home, self._get_global_skills())
         # the manifest holds the target; a --target here would leave its others uninstalled
         self.ctx.run(cmd, env={"APM_HOME": str(apm_home)})
+        self._remove_dropped_global_skills(apm_home)
         if private and "--frozen" not in cmd:
             console.warning(
                 f"Relocked Global skills in {private.relative_to(repo.ROOT)}; commit the private repo"
             )
+
+    def _remove_dropped_global_skills(self, apm_home: Path) -> None:
+        """After an install: apm leaves a skill a pulled lock dropped, so Setup deletes it here."""
+        lock = apm_home / skills.LOCK_FILE
+        if self.ctx.dry_run or not lock.is_file():
+            return
+        record = skills.deployed_record()
+        current = skills.deployed_skills(lock)
+        for name in skills.remove_dropped(
+            Path.home(), skills.read_deployed(record), current
+        ):
+            console.warning(
+                f"Removed skill {name}: no longer in the Global skills lock"
+            )
+        skills.write_deployed(record, current)
 
     def _lint_global_skills(self) -> None:
         if (private := self._private_apm_home()) and (

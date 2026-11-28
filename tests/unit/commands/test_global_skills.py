@@ -403,3 +403,102 @@ def test_public_settings_turn_off_synced_and_bundled_skills() -> None:
     settings = json.loads((repo.ROOT / entry["source"]).read_text())
     assert settings["syncClaudeAiSkills"] is False
     assert settings["disableBundledSkills"] is True
+
+
+def _deployed(locked: dict[str, str], name: str) -> dict[str, object]:
+    return {
+        **locked,
+        "deployed_files": [f".agents/skills/{name}", f".agents/skills/{name}/SKILL.md"],
+    }
+
+
+def _install(home: Path, name: str) -> None:
+    folder = home / ".agents" / "skills" / name
+    folder.mkdir(parents=True)
+    (folder / "SKILL.md").write_text(f"---\nname: {name}\n---\n")
+    link = home / ".claude" / "skills" / name
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(Path("../../.agents/skills") / name, target_is_directory=True)
+
+
+def _skill_entries(home: Path, where: str) -> list[str]:
+    return sorted(p.name for p in (home / where).iterdir())
+
+
+def test_with_private_setup_removes_a_skill_the_pulled_lock_no_longer_deploys(
+    bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, private_apm: Path, home: Path
+) -> None:
+    _commit(
+        private_apm,
+        [*CURRENT, "mattpocock/skills/skills/engineering/tdd#main"],
+        [_deployed(GRILLING_LOCKED, "grilling"), _deployed(TDD_LOCKED, "tdd")],
+    )
+    for name in ("grilling", "tdd"):
+        _install(home, name)
+    bakebook._setup_dotfiles()
+    # another machine dropped tdd and committed; this one pulls the new lock
+    _commit(
+        private_apm,
+        CURRENT,
+        [_deployed(GRILLING_LOCKED, "grilling"), _deployed(TIDY_LOCKED, "tidy")],
+    )
+    bakebook._setup_dotfiles()
+    assert _skill_entries(home, ".agents/skills") == ["grilling"]
+    assert "tdd" not in _skill_entries(home, ".claude/skills")
+    assert (home / ".claude/skills/grilling").is_symlink()
+
+
+def test_setup_never_deletes_a_skill_folder_no_install_deployed(
+    bakebook: bakefile.MyBakebook, private_apm: Path, home: Path
+) -> None:
+    _commit(private_apm, CURRENT, [_deployed(GRILLING_LOCKED, "grilling")])
+    _install(home, "draft")
+    bakebook._setup_dotfiles()
+    _commit(private_apm, CURRENT, [_deployed(TIDY_LOCKED, "tidy")])
+    bakebook._setup_dotfiles()
+    assert "draft" in _skill_entries(home, ".agents/skills")
+    assert (home / ".claude/skills/draft").is_symlink()
+
+
+def test_without_private_setup_removes_a_skill_the_install_no_longer_deploys(
+    bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, home: Path
+) -> None:
+    lock = _apm_home(home) / "apm.lock.yaml"
+    deployed = [[_deployed(GRILLING_LOCKED, "grilling"), _deployed(TDD_LOCKED, "tdd")]]
+    run = fake_ctx.run
+
+    def install(cmd: list[str], **kwargs: object) -> object:
+        if cmd[:2] == ["apm", "install"]:
+            lock.write_text(yaml.safe_dump({"dependencies": deployed[0]}))
+        return run(cmd, **kwargs)
+
+    for name in ("grilling", "tdd"):
+        _install(home, name)
+    with patch.object(fake_ctx, "run", side_effect=install):
+        bakebook._setup_dotfiles()
+        deployed[0] = [_deployed(GRILLING_LOCKED, "grilling")]
+        bakebook._setup_dotfiles()
+    assert _skill_entries(home, ".agents/skills") == ["grilling"]
+    assert "tdd" not in _skill_entries(home, ".claude/skills")
+
+
+def test_setup_leaves_a_dropped_skill_name_that_claude_holds_as_something_else(
+    bakebook: bakefile.MyBakebook, private_apm: Path, home: Path
+) -> None:
+    _commit(private_apm, CURRENT, [_deployed(TDD_LOCKED, "tdd")])
+    bakebook._setup_dotfiles()
+    (home / ".claude/skills/tdd").mkdir(parents=True)
+    _commit(private_apm, CURRENT, [_deployed(GRILLING_LOCKED, "grilling")])
+    bakebook._setup_dotfiles()
+    assert (home / ".claude/skills/tdd").is_dir()
+
+
+def test_apply_never_removes_a_skill_the_lock_dropped(
+    bakebook: bakefile.MyBakebook, private_apm: Path, home: Path
+) -> None:
+    _commit(private_apm, CURRENT, [_deployed(TDD_LOCKED, "tdd")])
+    _install(home, "tdd")
+    bakebook._setup_dotfiles()
+    _commit(private_apm, CURRENT, [_deployed(GRILLING_LOCKED, "grilling")])
+    bakebook._apply()
+    assert _skill_entries(home, ".agents/skills") == ["tdd"]

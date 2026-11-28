@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shutil
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass
@@ -138,9 +139,45 @@ def deployed_skills(lock: Path) -> set[str]:
     }
 
 
-def disposable_apm_home() -> Path:
+def _state() -> Path:
     state = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local/state")
-    return Path(state) / "dotfiles" / "apm"
+    return Path(state) / "dotfiles"
+
+
+def disposable_apm_home() -> Path:
+    return _state() / "apm"
+
+
+def deployed_record() -> Path:
+    """Where Setup records the skill folders its last install deployed, private companion or not."""
+    return _state() / "skills" / "deployed.txt"
+
+
+def read_deployed(record: Path) -> set[str]:
+    return set(record.read_text().split()) if record.is_file() else set()
+
+
+def write_deployed(record: Path, names: set[str]) -> None:
+    record.parent.mkdir(parents=True, exist_ok=True)
+    record.write_text("".join(f"{name}\n" for name in sorted(names)))
+
+
+def remove_dropped(home: Path, previous: set[str], current: set[str]) -> list[str]:
+    """Deletes each skill folder the previous install deployed and the current one doesn't, with its Claude link."""
+    dropped = sorted(previous - current)
+    for name in dropped:
+        folder = home / AGENT_SKILLS / name
+        if folder.is_symlink() or folder.is_file():
+            folder.unlink()
+        elif folder.is_dir():
+            shutil.rmtree(folder)
+        link = home / CLAUDE_SKILLS / name
+        # only the link Apply made; anything else there is not ours
+        if link.is_symlink() and link.readlink() == Path(
+            os.path.relpath(folder, link.parent)
+        ):
+            link.unlink()
+    return dropped
 
 
 def link_for_claude(home: Path, name: str) -> bool:
