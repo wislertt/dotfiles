@@ -1,8 +1,9 @@
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 import pytest
 
-from src.python.core import skills
+from src.python.core import repo, skills
 from src.python.core.skills import (
     CLAUDE,
     GitSkill,
@@ -160,3 +161,42 @@ def test_a_level_the_harness_cannot_express_falls_back_to_shown_and_is_reported(
     assert render_levels(off_only, declared) == Rendering(
         {"off": "disabled", "typed": "enabled"}, ["typed"]
     )
+
+
+@pytest.mark.parametrize(
+    ("source", "folder"),
+    [
+        ("owner/own/src/skills/commit#main", "src/skills/commit"),
+        ("owner/own/src/skills/nested/commit#main", None),
+        ("owner/other/src/skills/commit#main", None),
+        ("mattpocock/skills/skills/engineering/tdd#main", None),
+    ],
+)
+def test_an_own_skill_lives_in_the_companions_src_skills(
+    source: str, folder: str | None
+) -> None:
+    found = skills.own_folder(Skill(source, Level.SHOWN), "owner/own")
+    assert found == (PurePosixPath(folder) if folder else None)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://github.com/owner/own.git",
+        "https://github.com/owner/own",
+        "git@github.com:owner/own.git",
+    ],
+)
+def test_the_private_companion_is_read_from_gitmodules(
+    fake_repo: Path, url: str
+) -> None:
+    (fake_repo / ".gitmodules").write_text(
+        '[submodule "other"]\n\tpath = other\n\turl = https://github.com/x/y.git\n'
+        f'[submodule "private"]\n\tpath = private\n\turl = {url}\n'
+    )
+    assert repo.private_companion() == "owner/own"
+
+
+def test_no_gitmodules_means_no_private_companion(fake_repo: Path) -> None:
+    del fake_repo
+    assert repo.private_companion() is None

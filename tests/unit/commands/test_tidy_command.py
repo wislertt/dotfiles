@@ -1034,3 +1034,26 @@ def test_apm_folder_bake_uses_is_not_a_leftover(machine: Machine, run: Run) -> N
         bakefile.MyBakebook, "_apm_home", lambda _: machine.home / ".apm"
     )
     assert run(check=True) == ([], 0)
+
+
+def test_each_skill_on_trial_is_listed_and_left_alone(
+    machine: Machine, run: Run
+) -> None:
+    (machine.root / ".gitmodules").write_text(
+        '[submodule "private"]\n\tpath = private\n\turl = https://github.com/owner/own.git\n'
+    )
+    checkout = machine.root / "private/src/skills/drafting"
+    checkout.mkdir(parents=True)
+    trial = Skill("owner/own/src/skills/drafting#main", Level.SHOWN, trial=True)
+    machine.monkeypatch.setattr(
+        bakefile.MyBakebook, "_get_global_skills", lambda _: {trial}
+    )
+    link = machine.home / ".agents/skills/drafting"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(checkout)
+    machine.claude_link("drafting")
+    lines, code = run(check=True)
+    assert (_listed(lines), code) == (["trial:drafting"], 1)
+    lines, _ = run()
+    assert "info: Skills: 1 need you" in lines
+    assert not [c for c in machine.ran() if c[0] == "rm"]

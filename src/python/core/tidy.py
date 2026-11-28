@@ -39,7 +39,7 @@ SOURCES: tuple[tuple[str, tuple[str, ...], str | None], ...] = (
     ("Copies of mise tools", ("duplicate",), "mise"),
     ("GitHub signing keys", ("signing-key",), "gh"),
     ("GitHub SSH keys", ("ssh-key",), "gh"),
-    ("Skills", ("skill-link", "skill", "apm"), None),
+    ("Skills", ("skill-link", "skill", "apm", "trial"), None),
 )
 
 # most machines have no Rust, so its absence is not worth a line
@@ -68,6 +68,7 @@ NEEDS_YOU = {
     "signing-key": "never expires, so it may have been added by hand",
     "skill": "declared nowhere: declare it, keep it or remove it",
     "apm": "a manual apm -g without APM_HOME installed here",
+    "trial": "used from the private checkout: drop the flag and run `bake setup-dev`",
     "ssh-key": "git uses HTTPS, so a GitHub SSH key is unused unless you keep it",
 }
 

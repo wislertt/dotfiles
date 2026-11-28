@@ -22,6 +22,7 @@ GITHUB = "github.com"
 TARGET = "agent-skills"
 AGENT_SKILLS = Path(".agents/skills")
 CLAUDE_SKILLS = Path(".claude/skills")
+OWN_SKILLS = PurePosixPath("src/skills")
 _AUDITED_SKILL = re.compile(rf"{re.escape(str(AGENT_SKILLS))}/([^/\s]+)")
 
 
@@ -51,6 +52,8 @@ class Skill:
     level: Level
     # skills this package brings that can't be left out of it; the only place Off belongs
     off_inside: tuple[str, ...] = ()
+    # an Own skill used straight from the private checkout, never installed
+    trial: bool = False
 
     def __post_init__(self) -> None:
         if isinstance(self.source, str):
@@ -83,7 +86,9 @@ def manifest(skills: set[Skill]) -> dict[str, Any]:
         "version": "0.0.0",
         "targets": [TARGET],
         "dependencies": {
-            "apm": sorted((s.manifest_entry() for s in skills), key=_sort_key)
+            "apm": sorted(
+                (s.manifest_entry() for s in skills if not s.trial), key=_sort_key
+            )
         },
     }
 
@@ -195,6 +200,37 @@ def link_for_claude(home: Path, name: str) -> bool:
         return False
     link.parent.mkdir(parents=True, exist_ok=True)
     link.symlink_to(target, target_is_directory=True)
+    return True
+
+
+def own_folder(skill: Skill, companion: str) -> PurePosixPath | None:
+    """An Own skill's folder within the private companion (`src/skills/<name>`); None for any other skill."""
+    if not isinstance(skill.source, str):
+        return None
+    parts = PurePosixPath(skill.source.partition("#")[0]).parts
+    if "/".join(parts[:2]) != companion or parts[2:-1] != OWN_SKILLS.parts:
+        return None
+    return PurePosixPath(*parts[2:])
+
+
+def link_trial(home: Path, name: str, folder: Path) -> bool:
+    """Links ~/.agents/skills/<name> to the checkout's folder; False when something else is there."""
+    link = home / AGENT_SKILLS / name
+    if link.is_symlink() and link.readlink() == folder:
+        return True
+    if link.is_symlink() or link.exists():
+        return False
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(folder, target_is_directory=True)
+    return True
+
+
+def unlink_trial(home: Path, name: str, checkout: Path) -> bool:
+    """Removes ~/.agents/skills/<name> when it is a trial link into the checkout, so the installer can deploy there."""
+    link = home / AGENT_SKILLS / name
+    if not link.is_symlink() or link.readlink().parent != checkout / OWN_SKILLS:
+        return False
+    link.unlink()
     return True
 
 
