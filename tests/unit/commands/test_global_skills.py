@@ -319,6 +319,19 @@ def test_apply_renders_every_declared_level_into_skill_overrides(
     }
 
 
+def test_apply_renders_the_levels_under_the_xdg_state_home(
+    bakebook: bakefile.MyBakebook,
+    home: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    del home
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    bakebook._apply()
+    rendered = tmp_path / "state/dotfiles/claude/settings.json"
+    assert json.loads(rendered.read_text())["skillOverrides"]["grilling"] == "on"
+
+
 def test_apply_renders_before_mise_merges_the_settings(
     bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, home: Path
 ) -> None:
@@ -350,7 +363,8 @@ def test_apply_leaves_every_skill_file_alone(
 def test_mise_merges_the_rendered_levels_as_enforced_keys() -> None:
     entries = tomllib.loads((repo.ROOT / "mise.toml").read_text())["dotfiles"]
     assert entries["~/.claude/settings.json/skills"] == {
-        "source": "~/.local/state/dotfiles/claude/settings.json",
+        "source": "src/merge/.claude/settings.skills.json.tera",
+        "template": "tera",
         "merge": True,
     }
 

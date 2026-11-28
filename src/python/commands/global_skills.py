@@ -109,7 +109,7 @@ class GlobalSkillsMixin(BaseSpace):
         if self.ctx.dry_run:
             return
         rendering = skills.write_claude_levels(
-            Path.home(), self._get_global_skills() | self._get_tool_skills()
+            self._get_global_skills() | self._get_tool_skills()
         )
         for name in rendering.downgraded:
             console.warning(
