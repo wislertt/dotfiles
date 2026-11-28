@@ -15,3 +15,7 @@ Alternatives rejected:
 - `brew leaves` and `brew list --cask` minus the Brewfile names: a formula a declared cask depends on is a leaf, so it would be removed. Homebrew's cleanup listing keeps it, and follows formula aliases and old names.
 - Asking y/N for each Stray: every run would need decisions, and answers given on one run would not carry to the next. The Keep list records the decision once.
 - Keep entries in the mise configs: they declare what to install, not what to leave alone.
+
+## Amendment (2026-11-28): Setup removes a dropped Global skill
+
+Setup removes a Global skill only when its previous install deployed it and the current lock no longer does. `apm` 0.39.1 never deletes a skill the lock dropped (`install -g --frozen` leaves the folder), so a skill dropped on one machine would stay on every other one until Tidy named it. Setup records the skills each install deploys and deletes only those, with Apply's Claude link; nothing it did not deploy is touched. Update does the same after its `apm update`. Everything else above stands.
