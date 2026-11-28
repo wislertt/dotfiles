@@ -49,3 +49,37 @@ class GlobalSkillsMixin(BaseSpace):
             apm_home / skills.LOCK_FILE
         )
         return tidy_core.skill_strays(Path.home(), declared, kept, apm_home)
+
+    def _global_skills_failures(self) -> list[str]:
+        """What an agent won't find, by skill name only; reads, never writes."""
+        home = Path.home()
+        failures: list[str] = []
+        names = sorted(s.name for s in self._get_global_skills())
+        for name in names:
+            if not (home / skills.AGENT_SKILLS / name).is_dir():
+                failures.append(f"skill {name} is missing from ~/{skills.AGENT_SKILLS}")
+            elif not (home / skills.CLAUDE_SKILLS / name).exists():
+                failures.append(f"~/{skills.CLAUDE_SKILLS / name} does not resolve")
+        if names:
+            failures += self._global_skills_audit_failures()
+        return failures
+
+    def _global_skills_audit_failures(self) -> list[str]:
+        apm_home = self._apm_home()
+        if not (apm_home / skills.LOCK_FILE).is_file():
+            return ["Global skills lock is missing"]
+        # audit has no -g: run from APM_HOME it checks the user scope, offline
+        result = self.ctx.run(
+            ["apm", "audit", "--ci"],
+            env={"APM_HOME": str(apm_home)},
+            cwd=apm_home,
+            capture_output=True,
+            check=False,
+        )
+        if result.returncode == 0:
+            return []
+        # its report says how to fix; the Assert only names what differs
+        names = skills.skills_in_audit(f"{result.stdout or ''}{result.stderr or ''}")
+        return [f"skill {name} has edited or missing files" for name in names] or [
+            "apm audit failed"
+        ]

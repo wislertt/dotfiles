@@ -1,11 +1,20 @@
+from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 
 from src.python import bakefile
 from src.python.commands import apply, secrets
 from tests.unit.conftest import FakeVault
+
+
+@pytest.fixture(autouse=True)
+def no_global_skills() -> Iterator[None]:
+    """Keeps these secret checks off the real HOME; the skills Assert has its own tests."""
+    with patch.object(bakefile.MyBakebook, "_get_global_skills", return_value=set()):
+        yield
 
 
 @pytest.fixture
