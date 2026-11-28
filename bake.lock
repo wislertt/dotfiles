@@ -12,4 +12,5 @@ editable.repo = "# the Python template above ignores lib/; src/lib holds data re
 
 [managed-content."oxfmt.config.ts"]
 template = "bakelib.space:oxfmt-config.ts"
-hash = "sha256:0d588fb50209dba05c805111bc1750eca893117307af7b7a87589d49252b35f6"
+hash = "sha256:74522a6b3d4090387f44c2d3caa9d4858e068b6c805898236db91f3e1416827f"
+editable.ignore = "        // apm hashes these; reformatting breaks the lock\n        \"**/apm.yml\",\n        \"**/apm.lock.yaml\",\n"
