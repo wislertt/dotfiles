@@ -46,6 +46,9 @@ class GlobalSkillsMixin(BaseSpace):
 
     def _install_global_skills(self) -> None:
         console.start("Installing Global skills")
+        trial = self._trial_folders()
+        if not self.ctx.dry_run:
+            self._unlink_promoted(trial)
         private = self._private_apm_home()
         apm_home = private or skills.disposable_apm_home()
         cmd = ["apm", "install", "-g"]
@@ -60,16 +63,49 @@ class GlobalSkillsMixin(BaseSpace):
                 f"Relocked Global skills in {private.relative_to(repo.ROOT)}; commit the private repo"
             )
 
+    def _unlink_promoted(self, trial: dict[str, Path]) -> None:
+        checkout = repo.ROOT / "private"
+        for skill in self._get_global_skills():
+            if skill.name not in trial and skills.unlink_trial(
+                Path.home(), skill.name, checkout
+            ):
+                console.info(f"Skill {skill.name} is off trial: installing it")
+
     def _lint_global_skills(self) -> None:
         if (private := self._private_apm_home()) and (
             drift := self._global_skills_drift(private)
         ):
             raise SystemExit(f"{drift}; run `bake setup-dev`")
 
+    def _trial_folders(self) -> dict[str, Path]:
+        """Each trial skill's folder in the private checkout; a trial flag on anything but an Own skill is refused."""
+        companion = repo.private_companion()
+        folders: dict[str, Path] = {}
+        refused: list[str] = []
+        for skill in self._get_global_skills():
+            if not skill.trial:
+                continue
+            if companion and (folder := skills.own_folder(skill, companion)):
+                folders[skill.name] = repo.ROOT / "private" / folder
+            else:
+                refused.append(skill.name)
+        if refused:
+            raise SystemExit(
+                f"trial is only for Own skills (private companion, {skills.OWN_SKILLS}/<name>): "
+                + ", ".join(sorted(refused))
+            )
+        return folders
+
     def _link_global_skills(self) -> None:
         if self.ctx.dry_run:
             return
         home = Path.home()
+        for name, folder in sorted(self._trial_folders().items()):
+            if not skills.link_trial(home, name, folder):
+                console.warning(
+                    f"Not linking trial skill {name}: ~/{skills.AGENT_SKILLS / name} is something else;"
+                    " run `bake setup-dev`"
+                )
         for skill in sorted(self._get_global_skills(), key=lambda s: s.name):
             if not skills.link_for_claude(home, skill.name):
                 console.warning(
@@ -89,6 +125,13 @@ class GlobalSkillsMixin(BaseSpace):
         super()._lint_fast()
         self._lint_global_skills()
         self._lint_skill_levels()
+        self._lint_trial_skills()
+
+    def _lint_trial_skills(self) -> None:
+        for name in sorted(self._trial_folders()):
+            console.warning(
+                f"Skill {name} is on trial: drop the flag and run `bake setup-dev` to promote it"
+            )
 
     def _lint_skill_levels(self) -> None:
         if off := skills.off_on_their_own(self._get_global_skills()):
@@ -102,7 +145,10 @@ class GlobalSkillsMixin(BaseSpace):
         declared = {s.name for s in self._get_global_skills()} | skills.deployed_skills(
             apm_home / skills.LOCK_FILE
         )
-        return tidy_core.skill_strays(Path.home(), declared, kept, apm_home)
+        return [
+            *tidy_core.skill_strays(Path.home(), declared, kept, apm_home),
+            *(tidy_core.Stray("trial", name) for name in sorted(self._trial_folders())),
+        ]
 
     def _global_skills_failures(self) -> list[str]:
         """What an agent won't find, by skill name only; reads, never writes."""

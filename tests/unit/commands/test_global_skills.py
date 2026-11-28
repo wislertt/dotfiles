@@ -8,7 +8,7 @@ import pytest
 import yaml
 
 from src.python import bakefile
-from src.python.commands import machine, private_skills
+from src.python.commands import global_skills, machine, private_skills
 from src.python.commands.public_skills import PublicSkillsMixin
 from src.python.core import repo, signing
 from src.python.core.skills import GitSkill, Level, Skill
@@ -403,3 +403,169 @@ def test_public_settings_turn_off_synced_and_bundled_skills() -> None:
     settings = json.loads((repo.ROOT / entry["source"]).read_text())
     assert settings["syncClaudeAiSkills"] is False
     assert settings["disableBundledSkills"] is True
+
+
+DRAFTING = Skill("owner/own/src/skills/drafting#main", Level.USER_ONLY, trial=True)
+
+
+@pytest.fixture
+def on_trial(private_apm: Path, fake_repo: Path) -> Path:
+    """An Own skill on trial, with its folder in the private checkout; returns that folder."""
+    del private_apm
+    (fake_repo / ".gitmodules").write_text(
+        '[submodule "private"]\n'
+        "\tpath = private\n"
+        "\turl = https://github.com/owner/own.git\n"
+        "\tbranch = main\n"
+    )
+    folder = fake_repo / "private" / "src" / "skills" / "drafting"
+    folder.mkdir(parents=True)
+    (folder / "SKILL.md").write_text("---\nname: drafting\n---\n")
+    return folder
+
+
+@pytest.fixture
+def declared(on_trial: Path) -> Iterator[None]:
+    del on_trial
+    with patch.object(
+        bakefile.MyBakebook, "_get_global_skills", return_value={GRILLING, DRAFTING}
+    ):
+        yield
+
+
+def test_a_trial_skill_is_left_out_of_the_manifest(
+    bakebook: bakefile.MyBakebook, private_apm: Path, declared: None
+) -> None:
+    bakebook._setup_dotfiles()
+    manifest = yaml.safe_load((private_apm / "apm.yml").read_text())
+    assert manifest["dependencies"]["apm"] == [
+        "mattpocock/skills/skills/productivity/grilling#^1.3.0"
+    ]
+
+
+def test_apply_links_a_trial_skill_to_the_private_checkout_so_an_edit_is_live(
+    bakebook: bakefile.MyBakebook,
+    fake_ctx: FakeCtx,
+    home: Path,
+    on_trial: Path,
+    declared: None,
+) -> None:
+    bakebook._apply()
+    assert (home / ".agents/skills/drafting").readlink() == on_trial
+    (on_trial / "SKILL.md").write_text(
+        "---\nname: drafting\ndescription: edited\n---\n"
+    )
+    assert "edited" in (home / ".claude/skills/drafting/SKILL.md").read_text()
+    assert _rendered(home)["skillOverrides"] == {
+        "drafting": "user-invocable-only",
+        "grilling": "on",
+    }
+    assert _apm_runs(fake_ctx) == []
+
+
+def test_apply_leaves_an_installed_copy_in_place_of_a_trial_link(
+    bakebook: bakefile.MyBakebook, home: Path, declared: None
+) -> None:
+    installed = home / ".agents/skills/drafting"
+    installed.mkdir(parents=True)
+    bakebook._apply()
+    assert installed.is_dir() and not installed.is_symlink()
+
+
+@pytest.mark.parametrize(
+    "skill",
+    [
+        Skill("mattpocock/skills/skills/engineering/tdd#main", Level.SHOWN, trial=True),
+        Skill("someone/own/src/skills/drafting#main", Level.SHOWN, trial=True),
+        Skill("owner/own/docs/drafting#main", Level.SHOWN, trial=True),
+    ],
+    ids=["upstream", "another-owner", "outside-src-skills"],
+)
+def test_a_trial_flag_is_refused_on_anything_but_an_own_skill(
+    bakebook: bakefile.MyBakebook, home: Path, on_trial: Path, skill: Skill
+) -> None:
+    del on_trial
+    with (
+        patch.object(bakefile.MyBakebook, "_get_global_skills", return_value={skill}),
+        pytest.raises(SystemExit, match=f"trial is only for Own skills.*{skill.name}"),
+    ):
+        bakebook._apply()
+    assert not (home / ".agents/skills" / skill.name).exists()
+
+
+def test_lint_warns_for_each_skill_on_trial(
+    bakebook: bakefile.MyBakebook, declared: None
+) -> None:
+    with patch.object(global_skills, "console") as console:
+        bakebook._lint_trial_skills()
+    warned = [c.args[0] for c in console.warning.call_args_list]
+    assert len(warned) == 1 and "drafting" in warned[0]
+    assert "grilling" not in warned[0]
+
+
+def test_lint_runs_the_trial_check(
+    bakebook: bakefile.MyBakebook, home: Path, on_trial: Path
+) -> None:
+    del home, on_trial
+    upstream = Skill(
+        "mattpocock/skills/skills/engineering/tdd#main", Level.SHOWN, trial=True
+    )
+    with (
+        patch("bakelib.space.PythonSpace._lint_fast"),
+        patch.object(bakefile.MyBakebook, "_lint_shell"),
+        patch.object(bakefile.MyBakebook, "_assert_global_fnox_empty"),
+        patch.object(bakefile.MyBakebook, "_lint_brewfiles"),
+        patch.object(bakefile.MyBakebook, "_lint_secret_writers"),
+        patch.object(bakefile.MyBakebook, "_lint_global_skills"),
+        patch.object(
+            bakefile.MyBakebook, "_get_global_skills", return_value={upstream}
+        ),
+        pytest.raises(SystemExit, match="trial is only for Own skills"),
+    ):
+        bakebook._lint_fast()
+
+
+def test_after_dropping_the_flag_setup_installs_it_from_main(
+    bakebook: bakefile.MyBakebook,
+    fake_ctx: FakeCtx,
+    home: Path,
+    private_apm: Path,
+    declared: None,
+) -> None:
+    bakebook._setup_dotfiles()
+    promoted = Skill("owner/own/src/skills/drafting#main", Level.USER_ONLY)
+    seen: list[bool] = []
+    run = fake_ctx.run
+
+    def record(cmd: list[str], **kwargs: object) -> object:
+        if cmd[:2] == ["apm", "install"]:
+            # apm would otherwise deploy through the link into the checkout
+            seen.append((home / ".agents/skills/drafting").is_symlink())
+        return run(cmd, **kwargs)
+
+    with (
+        patch.object(
+            bakefile.MyBakebook, "_get_global_skills", return_value={GRILLING, promoted}
+        ),
+        patch.object(fake_ctx, "run", side_effect=record),
+    ):
+        bakebook._setup_dotfiles()
+    assert seen == [False]
+    assert _apm_runs(fake_ctx)[-1] == (
+        ["apm", "install", "-g"],
+        {"APM_HOME": str(private_apm)},
+    )
+    manifest = yaml.safe_load((private_apm / "apm.yml").read_text())
+    assert "owner/own/src/skills/drafting#main" in manifest["dependencies"]["apm"]
+
+
+def test_setup_leaves_a_link_bake_did_not_make(
+    bakebook: bakefile.MyBakebook, home: Path, tmp_path: Path, declared: None
+) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    link = home / ".agents/skills/grilling"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(elsewhere)
+    bakebook._setup_dotfiles()
+    assert link.readlink() == elsewhere
