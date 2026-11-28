@@ -1,6 +1,5 @@
 from pathlib import Path
 
-import yaml
 from bake import console
 from bakelib import BaseSpace
 
@@ -34,28 +33,11 @@ class GlobalSkillsMixin(BaseSpace):
     def _apm_home(self) -> Path:
         return self._private_apm_home() or skills.disposable_apm_home()
 
-    def _global_skills_drift(self, apm_home: Path) -> str | None:
-        """Why the committed manifest or lock is not what the declarations generate, if it is not."""
-        manifest = apm_home / skills.MANIFEST_FILE
-        lock = apm_home / skills.LOCK_FILE
-        generated = skills.manifest_text(self._get_global_skills())
-        if not manifest.is_file() or manifest.read_text() != generated:
-            return f"{manifest} differs from the declared Global skills"
-        if not lock.is_file() or not skills.lock_matches(
-            yaml.safe_load(generated), yaml.safe_load(lock.read_text()) or {}
-        ):
-            return f"{lock} does not match {manifest.name}"
-        return None
-
     def _install_global_skills(self) -> None:
         console.start("Installing Global skills")
-        trial = self._trial_folders()
-        if not self.ctx.dry_run:
-            self._unlink_promoted(trial)
-        private = self._private_apm_home()
-        apm_home = private or skills.disposable_apm_home()
+        private, apm_home = self._prepare_global_skills()
         cmd = ["apm", "install", "-g"]
-        if private and not self._global_skills_drift(private):
+        if private and not skills.drift(private, self._get_global_skills()):
             cmd.append("--frozen")
         elif not self.ctx.dry_run:
             skills.write_manifest(apm_home, self._get_global_skills())
@@ -68,7 +50,7 @@ class GlobalSkillsMixin(BaseSpace):
             )
 
     def _remove_dropped_global_skills(self, apm_home: Path) -> None:
-        """After an install: apm leaves a skill a pulled lock dropped, so Setup deletes it here."""
+        """After an install or update: apm leaves a skill a pulled lock dropped, so Setup deletes it here."""
         lock = apm_home / skills.LOCK_FILE
         if self.ctx.dry_run or not lock.is_file():
             return
@@ -88,6 +70,13 @@ class GlobalSkillsMixin(BaseSpace):
             )
         skills.write_deployed(record, current)
 
+    def _prepare_global_skills(self) -> tuple[Path | None, Path]:
+        """Checks the trial flags and unlinks a promoted trial skill; returns the private and the used APM_HOME."""
+        trial = self._trial_folders()
+        if not self.ctx.dry_run:
+            self._unlink_promoted(trial)
+        return self._private_apm_home(), self._apm_home()
+
     def _unlink_promoted(self, trial: dict[str, Path]) -> None:
         checkout = repo.ROOT / "private"
         for skill in self._get_global_skills():
@@ -98,12 +87,10 @@ class GlobalSkillsMixin(BaseSpace):
 
     def _update_global_skills(self) -> None:
         console.start("Updating Global skills")
-        trial = self._trial_folders()
-        if not self.ctx.dry_run:
-            self._unlink_promoted(trial)
-        private = self._private_apm_home()
-        apm_home = private or skills.disposable_apm_home()
-        if not self.ctx.dry_run and (not private or self._global_skills_drift(private)):
+        private, apm_home = self._prepare_global_skills()
+        if not self.ctx.dry_run and (
+            not private or skills.drift(private, self._get_global_skills())
+        ):
             skills.write_manifest(apm_home, self._get_global_skills())
         before = self._global_skills_snapshot(apm_home)
         self.ctx.run(["apm", "update", "-g", "--yes"], env={"APM_HOME": str(apm_home)})
@@ -118,6 +105,7 @@ class GlobalSkillsMixin(BaseSpace):
                 )
         else:
             console.echo("Global skills unchanged")
+        self._remove_dropped_global_skills(apm_home)
 
     def _global_skills_snapshot(self, apm_home: Path) -> dict[str, str]:
         names = {s.name for s in self._get_global_skills()} | skills.deployed_skills(
@@ -127,7 +115,7 @@ class GlobalSkillsMixin(BaseSpace):
 
     def _lint_global_skills(self) -> None:
         if (private := self._private_apm_home()) and (
-            drift := self._global_skills_drift(private)
+            drift := skills.drift(private, self._get_global_skills())
         ):
             raise SystemExit(f"{drift}; run `bake setup-dev`")
 
@@ -173,9 +161,7 @@ class GlobalSkillsMixin(BaseSpace):
             self._get_global_skills() | self._get_tool_skills()
         )
         for name in rendering.downgraded:
-            console.warning(
-                f"Skill {name} is Shown in {skills.CLAUDE.name}: it can't express its level"
-            )
+            console.warning(skills.downgraded_warning(skills.CLAUDE, name))
 
     def _lint_fast(self) -> None:
         super()._lint_fast()
@@ -225,8 +211,8 @@ class GlobalSkillsMixin(BaseSpace):
         for name in names:
             if not (home / skills.AGENT_SKILLS / name).is_dir():
                 failures.append(f"skill {name} is missing from ~/{skills.AGENT_SKILLS}")
-            elif not (home / skills.CLAUDE_SKILLS / name).exists():
-                failures.append(f"~/{skills.CLAUDE_SKILLS / name} does not resolve")
+            elif failure := skills.claude_link_failure(home, name):
+                failures.append(failure)
         if names:
             failures += self._global_skills_audit_failures()
         return failures

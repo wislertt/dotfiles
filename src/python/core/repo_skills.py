@@ -27,6 +27,40 @@ def repo_manifest(
     }
 
 
+def refusals(
+    declared: Iterable[skills.Skill],
+    *,
+    private_repo: bool,
+    private_sources: set[str],
+) -> list[str]:
+    """Why these declarations can't be Repo skills; empty when they can."""
+    declared = list(declared)
+    found: list[str] = []
+    # committing a copy into a public repo would publish it
+    if not private_repo and (
+        private := sorted(
+            s.name for s in declared if skills.source_repo(s) in private_sources
+        )
+    ):
+        found.append(
+            f"a skill from a private source is a Repo skill only in a private repo: {', '.join(private)}"
+        )
+    # a trial skill is a Global skill used from a checkout; a repo commits its copy
+    if trial := sorted(s.name for s in declared if s.trial):
+        found.append(f"trial is only for Global skills: {', '.join(trial)}")
+    return found
+
+
+def global_copies(home: Path, names: Iterable[str]) -> list[str]:
+    """Each user-level skill entry, as `~/...`, that agents would read beside the repo's copy."""
+    return [
+        f"~/{where / name}"
+        for name in sorted(names)
+        for where in (skills.AGENT_SKILLS, skills.CLAUDE_SKILLS)
+        if (home / where / name).exists() or (home / where / name).is_symlink()
+    ]
+
+
 POLICY_FILE = "apm-policy.yml"
 # Strays: any folder in .agents/skills the lock does not list fails the audit
 POLICY: dict[str, Any] = {

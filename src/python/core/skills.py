@@ -139,11 +139,33 @@ def _locked(dep: dict[str, Any]) -> _Locked:
     return dep.get("host") or GITHUB, path, pin
 
 
+def source_repo(skill: Skill) -> str:
+    """The repo a skill comes from: `owner/repo` on GitHub, else `host/path/of/repo`."""
+    if isinstance(skill.source, GitSkill):
+        url = urlsplit(skill.source.git)
+        return f"{url.hostname}/{url.path.strip('/').removesuffix('.git')}"
+    return "/".join(PurePosixPath(skill.source.partition("#")[0]).parts[:2])
+
+
 def lock_matches(manifest: dict[str, Any], lock: dict[str, Any]) -> bool:
     """True when the lock holds exactly the manifest's entries, each at its declared pin (offline)."""
     entries = (manifest.get("dependencies") or {}).get("apm") or []
     deps = lock.get("dependencies") or []
     return Counter(map(_declared, entries)) == Counter(map(_locked, deps))
+
+
+def drift(apm_home: Path, declared: set[Skill]) -> str | None:
+    """Why the committed manifest or lock in apm_home is not what these declarations generate, if it is not."""
+    manifest_path = apm_home / MANIFEST_FILE
+    lock = apm_home / LOCK_FILE
+    generated = manifest_text(declared)
+    if not manifest_path.is_file() or manifest_path.read_text() != generated:
+        return f"{manifest_path} differs from the declared Global skills"
+    if not lock.is_file() or not lock_matches(
+        yaml.safe_load(generated), yaml.safe_load(lock.read_text()) or {}
+    ):
+        return f"{lock} does not match {manifest_path.name}"
+    return None
 
 
 def deployed_skills(lock: Path) -> set[str]:
@@ -220,6 +242,20 @@ def link_for_claude(home: Path, name: str) -> bool:
     return True
 
 
+def claude_link_failure(home: Path, name: str) -> str | None:
+    """Why ~/.claude/skills/<name> is not a link that resolves to the installed skill, if it is not."""
+    link = home / CLAUDE_SKILLS / name
+    if not link.exists():
+        return f"~/{CLAUDE_SKILLS / name} does not resolve"
+    # a real folder there is a second copy agents read instead of the installed one
+    if (
+        not link.is_symlink()
+        or link.resolve() != (home / AGENT_SKILLS / name).resolve()
+    ):
+        return f"~/{CLAUDE_SKILLS / name} is not a link to ~/{AGENT_SKILLS / name}"
+    return None
+
+
 def own_folder(skill: Skill, companion: str) -> PurePosixPath | None:
     """An Own skill's folder within the private companion (`src/skills/<name>`); None for any other skill."""
     if not isinstance(skill.source, str):
@@ -256,7 +292,8 @@ def unlink_trial(home: Path, name: str, checkout: Path) -> bool:
     return True
 
 
-def _shown(path: Path, home: Path) -> str:
+def shown(path: Path, home: Path) -> str:
+    """A path as the owner reads it: `~/...` under home."""
     return f"~/{path.relative_to(home)}" if path.is_relative_to(home) else str(path)
 
 
@@ -277,7 +314,7 @@ def snapshot(home: Path, apm_home: Path, names: Iterable[str]) -> dict[str, str]
         for f in folder.rglob("*")
         if f.is_file()
     ]
-    return {_shown(f, home): _text(f) for f in files if f.is_file()}
+    return {shown(f, home): _text(f) for f in files if f.is_file()}
 
 
 def diff(before: Mapping[str, str], after: Mapping[str, str]) -> str:
@@ -338,6 +375,10 @@ def render_levels(harness: Harness, skills: Iterable[Declared]) -> Rendering:
             downgraded.append(name)
         values[name] = harness.values.get(level, harness.values[Level.SHOWN])
     return Rendering(values, downgraded)
+
+
+def downgraded_warning(harness: Harness, name: str) -> str:
+    return f"Skill {name} is Shown in {harness.name}: it can't express its level"
 
 
 def off_on_their_own(skills: Iterable[Skill]) -> list[str]:

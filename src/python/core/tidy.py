@@ -185,10 +185,6 @@ HOME_LEFTOVERS = (
 SYSTEM_LEFTOVERS = (Path("/usr/local/go"),)
 
 
-def _show(path: Path, home: Path) -> str:
-    return f"~/{path.relative_to(home)}" if path.is_relative_to(home) else str(path)
-
-
 def _by_hand(*cmd: str | Path) -> str:
     return shlex.join(map(str, cmd))
 
@@ -207,7 +203,7 @@ def filesystem_strays(
         strays += [
             Stray(
                 "dead-link",
-                _show(link, home),
+                skills.shown(link, home),
                 remove=(("rm", str(link)),) if writable else (),
                 manual=None if writable else _by_hand("sudo", "rm", link),
             )
@@ -220,7 +216,7 @@ def filesystem_strays(
             strays.append(
                 Stray(
                     "leftover",
-                    _show(folder, home),
+                    skills.shown(folder, home),
                     # read-only caches (conda, module caches) otherwise stop the removal halfway
                     remove=(
                         ("chmod", "-R", "u+w", str(folder)),
@@ -300,7 +296,7 @@ def other_copies(
 
 def duplicate_strays(copies: Iterable[Copy], home: Path) -> list[Stray]:
     # the path names the manager that owns it; removing the copy is the owner's call
-    return [Stray("duplicate", _show(c.path, home)) for c in copies]
+    return [Stray("duplicate", skills.shown(c.path, home)) for c in copies]
 
 
 def _strings(value: object) -> list[str]:
@@ -521,7 +517,13 @@ def skill_strays(
             for name, paths in sorted(folders.items())
         ),
         *(
-            [Stray("apm", _show(default, home), manual=_by_hand("rm", "-rf", default))]
+            [
+                Stray(
+                    "apm",
+                    skills.shown(default, home),
+                    manual=_by_hand("rm", "-rf", default),
+                )
+            ]
             if (default := home / ".apm").exists() and default != apm_home
             else []
         ),

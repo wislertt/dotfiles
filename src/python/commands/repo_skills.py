@@ -21,10 +21,25 @@ REVIEW_PATHS = (
 
 
 class RepoSkillsMixin(BaseSpace):
-    """Repo skills: declared in the bakebook, installed by apm into the repo's committed .agents/skills."""
+    """Repo skills: declared in the bakebook, installed by apm into the repo's committed .agents/skills.
+
+    A library mixin for other repos' bakebooks (dotfiles doesn't compose it) until it moves to bakelib.
+    A converting repo adds `apm.yml`, `apm.lock.yaml`, `.agents/skills/**` and `.claude/skills/**`
+    to the editable ignore region of its managed `oxfmt.config.ts`: bakelib has no hook for it, and a
+    reformatted skill file no longer matches the lock's hashes. A private repo overrides
+    `_repo_is_private`; `_private_skill_sources` names the repos whose skills it must never publish.
+    """
 
     def _get_repo_skills(self) -> set[skills.Skill]:
         return set()
+
+    def _private_skill_sources(self) -> set[str]:
+        """Repos whose skills must never be committed to a public repo (`owner/repo`, or `host/path` off GitHub)."""
+        return set()
+
+    def _repo_is_private(self) -> bool:
+        """Override in a private repo's bakebook; a public repo refuses skills from a private source."""
+        return False
 
     def _get_mise_tools(self) -> set[str]:
         return {*super()._get_mise_tools(), "apm"}
@@ -101,9 +116,17 @@ class RepoSkillsMixin(BaseSpace):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(settings, indent=4) + "\n")
         for name in downgraded:
-            console.warning(
-                f"Skill {name} is Shown in {skills.CLAUDE.name}: it can't express its level"
-            )
+            console.warning(skills.downgraded_warning(skills.CLAUDE, name))
+
+    def _refuse_repo_skills(self) -> None:
+        if found := repo_skills.refusals(
+            self._get_repo_skills(),
+            private_repo=self._repo_is_private(),
+            private_sources=self._private_skill_sources(),
+        ):
+            for reason in found:
+                console.error(reason)
+            raise typer.Exit(1)
 
     @command(
         name="sync",
@@ -114,6 +137,7 @@ class RepoSkillsMixin(BaseSpace):
         root = Path.cwd()
         if not self._has_repo_skills(root):
             return
+        self._refuse_repo_skills()
         dry_run = self.ctx.dry_run
         if not dry_run:
             self._write_repo_skills_files(root)
@@ -206,6 +230,13 @@ class RepoSkillsMixin(BaseSpace):
         root = Path.cwd()
         if not self._has_repo_skills(root):
             return
+        self._refuse_repo_skills()
+        if copies := repo_skills.global_copies(
+            Path.home(), (s.name for s in self._get_repo_skills())
+        ):
+            for path in copies:
+                console.error(f"{path} is a Global copy of a Repo skill: drop one")
+            raise typer.Exit(1)
         if drift := self._repo_skills_drift(root):
             for reason in drift:
                 console.error(reason)

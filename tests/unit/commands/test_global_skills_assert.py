@@ -75,6 +75,30 @@ def test_apply_reports_a_claude_link_that_does_not_resolve(
     assert "grilling" not in err
 
 
+def test_apply_reports_a_real_folder_where_the_claude_link_belongs(
+    bakebook: bakefile.MyBakebook, home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    copy = home / ".claude" / "skills" / "tdd"
+    copy.mkdir(parents=True)
+    (copy / "SKILL.md").write_text("---\nname: tdd\n---\n")
+    _apply_fails(bakebook)
+    err = capsys.readouterr().err
+    assert "~/.claude/skills/tdd is not a link to ~/.agents/skills/tdd" in err
+    assert "grilling" not in err
+
+
+def test_apply_reports_a_claude_link_to_another_skill(
+    bakebook: bakefile.MyBakebook, home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    wrong = home / ".claude" / "skills" / "tdd"
+    wrong.parent.mkdir(parents=True)
+    wrong.symlink_to(home / ".agents/skills/grilling", target_is_directory=True)
+    _apply_fails(bakebook)
+    assert "~/.claude/skills/tdd is not a link to ~/.agents/skills/tdd" in (
+        capsys.readouterr().err
+    )
+
+
 def test_a_missing_skill_is_reported_once_not_again_as_its_link(
     bakebook: bakefile.MyBakebook, home: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

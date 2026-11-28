@@ -29,6 +29,9 @@ class RepoBook(RepoSkillsMixin, BaseSpace):
     def _get_repo_skills(self) -> set[Skill]:
         return super()._get_repo_skills() | set(DECLARED)
 
+    def _private_skill_sources(self) -> set[str]:
+        return {*super()._private_skill_sources(), "owner/own"}
+
 
 DECLARED = {GRILLING, ON_GITLAB}
 
@@ -38,6 +41,8 @@ def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     root = tmp_path / "my-repo"
     root.mkdir()
     monkeypatch.chdir(root)
+    (tmp_path / "home").mkdir()
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
     return root
 
 
@@ -360,3 +365,79 @@ def test_sync_under_dry_run_writes_nothing(
     book.repo_skills_sync()
     assert list(root.iterdir()) == []
     assert ["apm", "install"] in _apm(fake_ctx)
+
+
+@pytest.mark.parametrize("step", ["repo_skills_sync", "repo_skills_check"])
+def test_a_trial_flag_on_a_repo_skill_fails_before_anything_is_written(
+    book: RepoBook,
+    fake_ctx: FakeCtx,
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    step: str,
+) -> None:
+    drafting = Skill("owner/own/src/skills/drafting#main", Level.SHOWN, trial=True)
+    monkeypatch.setattr(sys.modules[__name__], "DECLARED", {GRILLING, drafting})
+    with pytest.raises(typer.Exit):
+        getattr(book, step)()
+    err = capsys.readouterr().err
+    assert "trial" in err and "drafting" in err
+    assert fake_ctx.commands == []
+    assert list(root.iterdir()) == []
+
+
+OWN = Skill("owner/own/src/skills/drafting#main", Level.SHOWN)
+
+
+@pytest.mark.parametrize("step", ["repo_skills_sync", "repo_skills_check"])
+def test_a_skill_from_a_private_source_is_refused_in_a_public_repo(
+    book: RepoBook,
+    fake_ctx: FakeCtx,
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    step: str,
+) -> None:
+    monkeypatch.setattr(sys.modules[__name__], "DECLARED", {GRILLING, OWN})
+    with pytest.raises(typer.Exit):
+        getattr(book, step)()
+    err = capsys.readouterr().err
+    assert "private repo" in err and "drafting" in err
+    assert fake_ctx.commands == []
+    assert list(root.iterdir()) == []
+
+
+def test_a_private_repo_syncs_a_skill_from_a_private_source(
+    book: RepoBook, root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sys.modules[__name__], "DECLARED", {GRILLING, OWN})
+    with patch.object(RepoBook, "_repo_is_private", return_value=True):
+        book.repo_skills_sync()
+    assert (
+        "owner/own/src/skills/drafting#main" in _manifest(root)["dependencies"]["apm"]
+    )
+
+
+@pytest.mark.parametrize("where", [".agents/skills", ".claude/skills"])
+def test_check_fails_on_a_repo_skill_also_installed_globally(
+    book: RepoBook, root: Path, capsys: pytest.CaptureFixture[str], where: str
+) -> None:
+    book.repo_skills_sync()
+    (Path.home() / where / "grilling").mkdir(parents=True)
+    capsys.readouterr()
+    with pytest.raises(typer.Exit):
+        book.repo_skills_check()
+    err = capsys.readouterr().err
+    assert f"~/{where}/grilling" in err
+    assert "tidy" not in err
+    del root
+
+
+def test_sync_writes_its_files_then_fails_on_a_repo_skill_also_installed_globally(
+    book: RepoBook, root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (Path.home() / ".agents/skills/grilling").mkdir(parents=True)
+    with pytest.raises(typer.Exit):
+        book.repo_skills_sync()
+    assert "~/.agents/skills/grilling" in capsys.readouterr().err
+    assert (root / "apm.yml").is_file()
