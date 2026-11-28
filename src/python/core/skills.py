@@ -11,6 +11,7 @@ from typing import Any
 import yaml
 
 MANIFEST_FILE = "apm.yml"
+LOCK_FILE = "apm.lock.yaml"
 TARGET = "agent-skills"
 AGENT_SKILLS = Path(".agents/skills")
 CLAUDE_SKILLS = Path(".claude/skills")
@@ -86,6 +87,21 @@ def write_manifest(apm_home: Path, skills: set[Skill]) -> Path:
     path = apm_home / MANIFEST_FILE
     path.write_text(yaml.safe_dump(manifest(skills), sort_keys=False))
     return path
+
+
+def deployed_skills(lock: Path) -> set[str]:
+    """Names of the skill folders the lock deploys to ~/.agents/skills; none without a lock."""
+    if not lock.is_file():
+        return set()
+    deps = (yaml.safe_load(lock.read_text()) or {}).get("dependencies") or []
+    return {
+        parts[len(AGENT_SKILLS.parts)]
+        for dep in deps
+        for f in dep.get("deployed_files") or []
+        if (parts := PurePosixPath(f).parts)[: len(AGENT_SKILLS.parts)]
+        == AGENT_SKILLS.parts
+        and len(parts) > len(AGENT_SKILLS.parts)
+    }
 
 
 def disposable_apm_home() -> Path:

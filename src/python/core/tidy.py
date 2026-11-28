@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from src.python.core import machines, signing
+from src.python.core import machines, signing, skills
 
 
 @dataclass(frozen=True)
@@ -39,6 +39,7 @@ SOURCES: tuple[tuple[str, tuple[str, ...], str | None], ...] = (
     ("Copies of mise tools", ("duplicate",), "mise"),
     ("GitHub signing keys", ("signing-key",), "gh"),
     ("GitHub SSH keys", ("ssh-key",), "gh"),
+    ("Skills", ("skill-link", "skill", "apm"), None),
 )
 
 # most machines have no Rust, so its absence is not worth a line
@@ -65,6 +66,8 @@ NEEDS_YOU = {
     "app": "not installed by a cask: put it in a Brewfile or keep it",
     "duplicate": "uninstall it with the manager that owns the folder",
     "signing-key": "never expires, so it may have been added by hand",
+    "skill": "declared nowhere: declare it, keep it or remove it",
+    "apm": "a manual apm -g without APM_HOME installed here",
     "ssh-key": "git uses HTTPS, so a GitHub SSH key is unused unless you keep it",
 }
 
@@ -482,4 +485,37 @@ def ssh_key_strays(listing: str) -> list[Stray]:
         )
         for page in json.loads(listing or "[]")
         for key in page
+    ]
+
+
+def skill_strays(
+    home: Path, declared: set[str], kept: set[str], apm_home: Path
+) -> list[Stray]:
+    """Claude skill links that are broken or name an undeclared skill, which Tidy removes; undeclared skill folders and apm's default folder, which it only names."""
+    known = declared | kept
+    links: list[Stray] = []
+    folders: dict[str, list[Path]] = {}
+    for where in (skills.AGENT_SKILLS, skills.CLAUDE_SKILLS):
+        if not (home / where).is_dir():
+            continue
+        for entry in sorted((home / where).iterdir()):
+            if where == skills.CLAUDE_SKILLS and entry.is_symlink():
+                if not entry.exists() or entry.name not in known:
+                    links.append(
+                        Stray("skill-link", entry.name, remove=(("rm", str(entry)),))
+                    )
+            elif entry.is_dir() and entry.name not in known:
+                folders.setdefault(entry.name, []).append(entry)
+    # a draft or a synced skill may be the only copy, so bake never deletes one
+    return [
+        *links,
+        *(
+            Stray("skill", name, manual=_by_hand("rm", "-rf", *paths))
+            for name, paths in sorted(folders.items())
+        ),
+        *(
+            [Stray("apm", _show(default, home), manual=_by_hand("rm", "-rf", default))]
+            if (default := home / ".apm").exists() and default != apm_home
+            else []
+        ),
     ]
