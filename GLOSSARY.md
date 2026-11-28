@@ -15,7 +15,7 @@ Run with `bake setup-dev`. The ritual that prepares a machine: installs what is 
 _Avoid_: Install, provision, init, bootstrap
 
 **Update**:
-Run with `bake update`, on demand. The ritual that upgrades what is already installed (tools, macOS apps) and applies macOS settings that changed. Setup installs, Update upgrades, and Apply does neither. Apply and Setup never remove; Update removes only old versions and caches it replaced.
+Run with `bake update`, on demand. The ritual that upgrades what is already installed (tools, macOS apps) and applies macOS settings that changed. Setup installs, Update upgrades, and Apply does neither. Apply never removes; Setup removes only a Global skill its previous install deployed and the lock no longer does; Update removes only old versions and caches it replaced.
 _Avoid_: Upgrade, refresh (Refresh is for secrets)
 
 **Tidy**:
