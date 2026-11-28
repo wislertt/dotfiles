@@ -39,3 +39,17 @@ def test_a_tera_merge_that_calls_secret_writes_a_secret(tmp_path: Path) -> None:
         'source = "levels.json.tera"\ntemplate = "tera"\n'
     )
     assert dotfile_entries.secret_writers(tmp_path) == ["mise.toml: ~/.app.json/token"]
+
+
+def test_a_merge_source_that_sets_skill_overrides_is_hand_written(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "set.json").write_text('{"skillOverrides": {"tdd": "off"}}\n')
+    (tmp_path / "other.json").write_text('{"model": "opus"}\n')
+    (tmp_path / "plain.json").write_text('{"skillOverrides": {}}\n')
+    (tmp_path / "mise.toml").write_text(
+        '[dotfiles."~/.claude/settings.json/a"]\nmerge = true\nsource = "set.json"\n'
+        '[dotfiles."~/.claude/settings.json/b"]\nmerge = true\nsource = "other.json"\n'
+        '[dotfiles."~/.claude/plain.json"]\nsource = "plain.json"\n'
+    )
+    assert dotfile_entries.hand_written_skill_overrides(tmp_path) == ["set.json"]
