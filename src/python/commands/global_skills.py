@@ -45,7 +45,7 @@ class GlobalSkillsMixin(BaseSpace):
     def _render_skill_levels(self) -> None:
         if self.ctx.dry_run:
             return
-        rendering = skills.write_claude_levels(Path.home(), self._get_global_skills())
+        rendering = skills.write_claude_levels(self._get_global_skills())
         for name in rendering.downgraded:
             console.warning(
                 f"Skill {name} is Shown in {skills.CLAUDE.name}: it can't express its level"

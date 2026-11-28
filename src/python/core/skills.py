@@ -17,8 +17,6 @@ TARGET = "agent-skills"
 AGENT_SKILLS = Path(".agents/skills")
 CLAUDE_SKILLS = Path(".claude/skills")
 _AUDITED_SKILL = re.compile(rf"{re.escape(str(AGENT_SKILLS))}/([^/\s]+)")
-# fixed under ~ (not XDG_STATE_HOME): the mise.toml merge entry names it as a literal source
-CLAUDE_LEVELS = Path(".local/state/dotfiles/claude/settings.json")
 
 
 class Level(StrEnum):
@@ -106,9 +104,18 @@ def deployed_skills(lock: Path) -> set[str]:
     }
 
 
-def disposable_apm_home() -> Path:
+def _state_dir() -> Path:
     state = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local/state")
-    return Path(state) / "dotfiles" / "apm"
+    return Path(state) / "dotfiles"
+
+
+def disposable_apm_home() -> Path:
+    return _state_dir() / "apm"
+
+
+def claude_levels() -> Path:
+    """The rendered levels; src/merge/.claude/settings.skills.json.tera reads them from here."""
+    return _state_dir() / "claude" / "settings.json"
 
 
 def link_for_claude(home: Path, name: str) -> bool:
@@ -173,10 +180,10 @@ def off_on_their_own(skills: Iterable[Skill]) -> list[str]:
     return sorted(s.name for s in skills if s.level is Level.OFF)
 
 
-def write_claude_levels(home: Path, skills: Iterable[Skill]) -> Rendering:
+def write_claude_levels(skills: Iterable[Skill]) -> Rendering:
     """Writes the merge source that sets Claude Code's `skillOverrides` from the declared levels."""
     rendering = render_levels(CLAUDE, skills)
-    path = home / CLAUDE_LEVELS
+    path = claude_levels()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"skillOverrides": rendering.values}, indent=4) + "\n")
     return rendering

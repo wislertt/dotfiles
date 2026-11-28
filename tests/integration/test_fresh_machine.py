@@ -86,6 +86,40 @@ def _owned(machine: Machine, name: str) -> dict[str, object]:
     )
 
 
+def _render_levels(state: Path, overrides: dict[str, str]) -> None:
+    rendered = state / "dotfiles" / "claude" / "settings.json"
+    rendered.parent.mkdir(parents=True)
+    rendered.write_text(json.dumps({"skillOverrides": overrides}))
+
+
+def test_a_fresh_clone_applies_before_bake_has_rendered_any_skill_level(
+    public_machine: Machine,
+) -> None:
+    result = public_machine.apply()
+    assert result.returncode == 0, result.stderr
+    assert "skillOverrides" not in json.loads(_settings(public_machine).read_text())
+
+
+def test_apply_merges_the_levels_bake_rendered_under_the_state_home(
+    public_machine: Machine, tmp_path: Path
+) -> None:
+    _render_levels(tmp_path / "state", {"grilling": "user-invocable-only"})
+    result = public_machine.apply(state_home=tmp_path / "state")
+    assert result.returncode == 0, result.stderr
+    merged = json.loads(_settings(public_machine).read_text())
+    assert merged["skillOverrides"] == {"grilling": "user-invocable-only"}
+
+
+def test_apply_reads_the_rendered_levels_from_local_state_without_xdg(
+    public_machine: Machine,
+) -> None:
+    _render_levels(public_machine.home / ".local" / "state", {"grilling": "on"})
+    result = public_machine.apply()
+    assert result.returncode == 0, result.stderr
+    merged = json.loads(_settings(public_machine).read_text())
+    assert merged["skillOverrides"] == {"grilling": "on"}
+
+
 def test_owned_claude_keys_merge_in_beside_the_apps_own_keys(
     private_machine: Machine,
 ) -> None:
