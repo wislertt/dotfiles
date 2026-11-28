@@ -9,7 +9,7 @@ import pytest
 from src.python import bakefile
 from src.python.commands import tidy
 from src.python.core import tidy as tidy_core
-from src.python.core.skills import Level, Skill
+from src.python.core.skills import Level, Skill, ToolSkill
 from tests.unit.conftest import FakeCtx
 
 
@@ -47,6 +47,12 @@ class Machine:
         }
         self.monkeypatch.setattr(
             bakefile.MyBakebook, "_get_global_skills", lambda _: declared
+        )
+
+    def declare_tool_skills(self, *names: str) -> None:
+        declared = {ToolSkill(name, owner="Orca", level=Level.SHOWN) for name in names}
+        self.monkeypatch.setattr(
+            bakefile.MyBakebook, "_get_tool_skills", lambda _: declared
         )
 
     def skill_folder(self, name: str, where: str = ".agents/skills") -> Path:
@@ -1033,4 +1039,14 @@ def test_apm_folder_bake_uses_is_not_a_leftover(machine: Machine, run: Run) -> N
     machine.monkeypatch.setattr(
         bakefile.MyBakebook, "_apm_home", lambda _: machine.home / ".apm"
     )
+    assert run(check=True) == ([], 0)
+
+
+def test_a_tool_skill_its_link_and_a_broken_link_to_it_are_never_strays(
+    machine: Machine, run: Run
+) -> None:
+    machine.declare_tool_skills("orca-cli", "orchestration")
+    machine.skill_folder("orca-cli")
+    machine.claude_link("orca-cli")
+    machine.claude_link("orchestration")
     assert run(check=True) == ([], 0)

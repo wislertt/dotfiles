@@ -10,6 +10,7 @@ from src.python.core.skills import (
     Level,
     Rendering,
     Skill,
+    ToolSkill,
     render_levels,
 )
 
@@ -42,6 +43,19 @@ def test_a_skill_is_named_after_its_folder(source: str | GitSkill, name: str) ->
 def test_a_skill_without_a_pin_or_owner_is_rejected(source: str | GitSkill) -> None:
     with pytest.raises(ValueError, match="needs"):
         Skill(source, Level.SHOWN)
+
+
+def test_a_tool_skill_is_declared_by_name_and_owner_without_a_source() -> None:
+    orca = ToolSkill("orca-cli", owner="Orca", level=Level.SHOWN)
+    assert (orca.name, orca.owner, orca.level) == ("orca-cli", "Orca", Level.SHOWN)
+
+
+@pytest.mark.parametrize(("name", "owner"), [("orca-cli", ""), ("", "Orca")])
+def test_a_tool_skill_without_a_name_or_owner_is_rejected(
+    name: str, owner: str
+) -> None:
+    with pytest.raises(ValueError, match="needs a name and an owner"):
+        ToolSkill(name, owner=owner, level=Level.SHOWN)
 
 
 # lock dependencies as apm 0.39.1 wrote them in a sandbox HOME (trimmed to the identifying fields)

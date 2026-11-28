@@ -22,6 +22,9 @@ class GlobalSkillsMixin(BaseSpace):
     def _get_global_skills(self) -> set[skills.Skill]:
         return set()
 
+    def _get_tool_skills(self) -> set[skills.ToolSkill]:
+        return set()
+
     def _private_apm_home(self) -> Path | None:
         """The private companion's folder holding the committed manifest and lock, when it is checked out."""
         if not (repo.ROOT / "private" / "src").is_dir():
@@ -79,7 +82,9 @@ class GlobalSkillsMixin(BaseSpace):
     def _render_skill_levels(self) -> None:
         if self.ctx.dry_run:
             return
-        rendering = skills.write_claude_levels(Path.home(), self._get_global_skills())
+        rendering = skills.write_claude_levels(
+            Path.home(), self._get_global_skills() | self._get_tool_skills()
+        )
         for name in rendering.downgraded:
             console.warning(
                 f"Skill {name} is Shown in {skills.CLAUDE.name}: it can't express its level"
@@ -91,6 +96,11 @@ class GlobalSkillsMixin(BaseSpace):
         self._lint_skill_levels()
 
     def _lint_skill_levels(self) -> None:
+        sourced = {s.name for s in self._get_global_skills()}
+        if both := sorted(sourced & {s.name for s in self._get_tool_skills()}):
+            raise SystemExit(
+                f"Declared both with a source and as a Tool skill: {', '.join(both)}"
+            )
         if off := skills.off_on_their_own(self._get_global_skills()):
             raise SystemExit(
                 f"Off only for a skill inside a package that can't be split (off_inside): {', '.join(off)}"
@@ -102,7 +112,13 @@ class GlobalSkillsMixin(BaseSpace):
         declared = {s.name for s in self._get_global_skills()} | skills.deployed_skills(
             apm_home / skills.LOCK_FILE
         )
-        return tidy_core.skill_strays(Path.home(), declared, kept, apm_home)
+        return tidy_core.skill_strays(
+            Path.home(),
+            declared,
+            kept,
+            apm_home,
+            tool_owned={s.name for s in self._get_tool_skills()},
+        )
 
     def _global_skills_failures(self) -> list[str]:
         """What an agent won't find, by skill name only; reads, never writes."""

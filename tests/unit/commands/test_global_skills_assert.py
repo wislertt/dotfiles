@@ -5,7 +5,7 @@ from unittest.mock import patch
 import pytest
 
 from src.python import bakefile
-from src.python.core.skills import Level, Skill
+from src.python.core.skills import Level, Skill, ToolSkill
 from tests.unit.conftest import FakeCtx
 
 GRILLING = Skill("mattpocock/skills/skills/productivity/grilling#^1.3.0", Level.SHOWN)
@@ -163,3 +163,12 @@ def test_the_assert_writes_nothing(
     with pytest.raises(SystemExit):
         bakebook._assert_dotfiles_readiness()
     assert sorted(home.rglob("*")) == before
+
+
+def test_a_machine_without_the_tool_passes_with_its_tool_skills_declared(
+    bakebook: bakefile.MyBakebook, home: Path
+) -> None:
+    del home
+    orca = ToolSkill("orca-cli", owner="Orca", level=Level.SHOWN)
+    with patch.object(bakefile.MyBakebook, "_get_tool_skills", return_value={orca}):
+        bakebook._apply()

@@ -71,6 +71,23 @@ class Skill:
         return self.source if isinstance(self.source, str) else asdict(self.source)
 
 
+@dataclass(frozen=True)
+class ToolSkill:
+    """A skill another tool installs and updates (Orca's): declared by name and owner, only its level is ours."""
+
+    name: str
+    owner: str
+    level: Level
+    off_inside: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not self.name or not self.owner:
+            raise ValueError(f"tool skill {self.name!r} needs a name and an owner")
+
+
+type Declared = Skill | ToolSkill
+
+
 def _sort_key(entry: str | dict[str, str]) -> str:
     return entry if isinstance(entry, str) else f"{entry['git']}/{entry['path']}"
 
@@ -181,7 +198,7 @@ class Rendering:
     downgraded: list[str]
 
 
-def render_levels(harness: Harness, skills: Iterable[Skill]) -> Rendering:
+def render_levels(harness: Harness, skills: Iterable[Declared]) -> Rendering:
     """Each skill's level as the harness's value; a level it can't express falls back to Shown and is reported."""
     levels = {
         name: level
@@ -205,7 +222,7 @@ def off_on_their_own(skills: Iterable[Skill]) -> list[str]:
     return sorted(s.name for s in skills if s.level is Level.OFF)
 
 
-def write_claude_levels(home: Path, skills: Iterable[Skill]) -> Rendering:
+def write_claude_levels(home: Path, skills: Iterable[Declared]) -> Rendering:
     """Writes the merge source that sets Claude Code's `skillOverrides` from the declared levels."""
     rendering = render_levels(CLAUDE, skills)
     path = home / CLAUDE_LEVELS
