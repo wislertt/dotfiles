@@ -298,13 +298,13 @@ def test_the_private_mixin_adds_its_declarations_to_the_public_ones(
         '            Skill("owner/own/src/skills/commit#main", Level.SHOWN)\n'
         "        }\n"
     )
-    mixin = private_skills.global_skills_mixin(fake_repo)
+    mixin = private_skills.private_or_public_skills_mixin(fake_repo)
     declared = {s.name for s in mixin._get_global_skills(object.__new__(mixin))}
     assert {"commit", "grilling"} <= declared
 
 
 def test_without_private_the_public_declarations_stand_alone(fake_repo: Path) -> None:
-    assert private_skills.global_skills_mixin(fake_repo) is PublicSkillsMixin
+    assert private_skills.private_or_public_skills_mixin(fake_repo) is PublicSkillsMixin
 
 
 def _rendered(home: Path) -> dict[str, object]:

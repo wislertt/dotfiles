@@ -23,7 +23,7 @@ class ApplyMixin(FnoxSpace[str | None]):
         self._apply()
 
     def _apply(self) -> None:
-        # the merge source mise reads for skillOverrides
+        # before mise: its skills merge reads the rendered levels
         self._render_skill_levels()
         self._run_mise_dotfiles_apply()
         self._link_global_skills()
