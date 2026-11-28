@@ -1,6 +1,8 @@
 """Skill declarations, shared by Global skills and Repo skills; names no bakelib and no installer CLI."""
 
+import json
 import os
+from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
@@ -12,6 +14,8 @@ MANIFEST_FILE = "apm.yml"
 TARGET = "agent-skills"
 AGENT_SKILLS = Path(".agents/skills")
 CLAUDE_SKILLS = Path(".claude/skills")
+# fixed under ~ (not XDG_STATE_HOME): the mise.toml merge entry names it as a literal source
+CLAUDE_LEVELS = Path(".local/state/dotfiles/claude/settings.json")
 
 
 class Level(StrEnum):
@@ -38,6 +42,8 @@ class Skill:
 
     source: Source
     level: Level
+    # skills this package brings that can't be left out of it; the only place Off belongs
+    off_inside: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if isinstance(self.source, str):
@@ -98,3 +104,56 @@ def link_for_claude(home: Path, name: str) -> bool:
     link.parent.mkdir(parents=True, exist_ok=True)
     link.symlink_to(target, target_is_directory=True)
     return True
+
+
+@dataclass(frozen=True)
+class Harness:
+    """An agent harness, with the value of its own setting for each level it can express from outside a skill."""
+
+    name: str
+    values: Mapping[Level, str]
+
+
+CLAUDE = Harness(
+    "Claude Code",
+    {Level.SHOWN: "on", Level.USER_ONLY: "user-invocable-only", Level.OFF: "off"},
+)
+
+
+@dataclass(frozen=True)
+class Rendering:
+    values: dict[str, str]
+    downgraded: list[str]
+
+
+def render_levels(harness: Harness, skills: Iterable[Skill]) -> Rendering:
+    """Each skill's level as the harness's value; a level it can't express falls back to Shown and is reported."""
+    levels = {
+        name: level
+        for skill in skills
+        for name, level in [
+            (skill.name, skill.level),
+            *((inner, Level.OFF) for inner in skill.off_inside),
+        ]
+    }
+    values: dict[str, str] = {}
+    downgraded: list[str] = []
+    for name, level in sorted(levels.items()):
+        if level not in harness.values:
+            downgraded.append(name)
+        values[name] = harness.values.get(level, harness.values[Level.SHOWN])
+    return Rendering(values, downgraded)
+
+
+def off_on_their_own(skills: Iterable[Skill]) -> list[str]:
+    """Skills declared Off outside a package: a skill unwanted everywhere is simply not declared."""
+    return sorted(s.name for s in skills if s.level is Level.OFF)
+
+
+def write_claude_levels(home: Path, skills: Iterable[Skill]) -> Rendering:
+    """Writes the merge source that sets Claude Code's `skillOverrides` from the declared levels."""
+    rendering = render_levels(CLAUDE, skills)
+    path = home / CLAUDE_LEVELS
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"skillOverrides": rendering.values}, indent=4) + "\n")
+    return rendering
