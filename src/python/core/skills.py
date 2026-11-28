@@ -1,5 +1,7 @@
 """Skill declarations, shared by Global skills and Repo skills; names no bakelib and no installer CLI."""
 
+import difflib
+import hashlib
 import json
 import os
 import re
@@ -191,6 +193,46 @@ def link_for_claude(home: Path, name: str) -> bool:
     link.parent.mkdir(parents=True, exist_ok=True)
     link.symlink_to(target, target_is_directory=True)
     return True
+
+
+def _shown(path: Path, home: Path) -> str:
+    return f"~/{path.relative_to(home)}" if path.is_relative_to(home) else str(path)
+
+
+def _text(path: Path) -> str:
+    data = path.read_bytes()
+    try:
+        return data.decode()
+    except UnicodeDecodeError:
+        return f"binary file sha256:{hashlib.sha256(data).hexdigest()}\n"
+
+
+def snapshot(home: Path, apm_home: Path, names: Iterable[str]) -> dict[str, str]:
+    """The lock and every file of these skills in ~/.agents/skills, by displayed path, to diff across an update."""
+    files = [apm_home / LOCK_FILE] + [
+        f
+        for name in names
+        if (folder := home / AGENT_SKILLS / name).is_dir()
+        for f in folder.rglob("*")
+        if f.is_file()
+    ]
+    return {_shown(f, home): _text(f) for f in files if f.is_file()}
+
+
+def diff(before: Mapping[str, str], after: Mapping[str, str]) -> str:
+    """A unified diff per changed file; a file that appears or goes diffs against nothing."""
+    return "".join(
+        "".join(
+            difflib.unified_diff(
+                before.get(path, "").splitlines(keepends=True),
+                after.get(path, "").splitlines(keepends=True),
+                path if path in before else "/dev/null",
+                path if path in after else "/dev/null",
+            )
+        )
+        for path in sorted(before.keys() | after.keys())
+        if before.get(path) != after.get(path)
+    )
 
 
 def skills_in_audit(output: str) -> list[str]:

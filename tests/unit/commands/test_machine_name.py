@@ -83,6 +83,7 @@ def test_setup_and_update_title_the_key_with_the_machine_name(
     mac.write_text('"SERIAL0001" = { name = "work-mac" }\n')
     with (
         patch.object(bakefile.MyBakebook, "_apply"),
+        patch.object(bakefile.MyBakebook, "_update_global_skills"),
         patch.object(signing.SigningKey, "for_this_machine") as key,
     ):
         getattr(bakebook, step)()
@@ -95,6 +96,7 @@ def test_update_fails_on_an_unnamed_machine(
 ) -> None:
     del mac
     with (
+        patch.object(bakefile.MyBakebook, "_update_global_skills"),
         patch.object(signing.SigningKey, "for_this_machine") as key,
         pytest.raises(SystemExit, match="bake setup-dev"),
     ):
