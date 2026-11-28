@@ -11,7 +11,7 @@ from src.python import bakefile
 from src.python.commands import global_skills, machine, private_skills
 from src.python.commands.public_skills import PublicSkillsMixin
 from src.python.core import repo, signing, skills
-from src.python.core.skills import GitSkill, Level, Skill
+from src.python.core.skills import GitSkill, Level, Skill, ToolSkill
 from tests.unit.conftest import FakeCtx
 
 GRILLING = Skill("mattpocock/skills/skills/productivity/grilling#^1.3.0", Level.SHOWN)
@@ -417,6 +417,66 @@ def test_public_settings_turn_off_synced_and_bundled_skills() -> None:
     settings = json.loads((repo.ROOT / entry["source"]).read_text())
     assert settings["syncClaudeAiSkills"] is False
     assert settings["disableBundledSkills"] is True
+
+
+ORCA_CLI = ToolSkill("orca-cli", owner="Orca", level=Level.SHOWN)
+ORCHESTRATION = ToolSkill("orchestration", owner="Orca", level=Level.USER_ONLY)
+
+
+@pytest.fixture
+def tool_skills(home: Path) -> Iterator[Path]:
+    with patch.object(
+        bakefile.MyBakebook,
+        "_get_tool_skills",
+        return_value={ORCA_CLI, ORCHESTRATION},
+    ):
+        yield home
+
+
+def test_setup_leaves_tool_skills_out_of_the_manifest(
+    bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, tool_skills: Path
+) -> None:
+    bakebook._setup_dotfiles()
+    manifest = (_apm_home(tool_skills) / "apm.yml").read_text()
+    assert "orca" not in manifest and "orchestration" not in manifest
+    assert [c for c, _ in _apm_runs(fake_ctx)] == [["apm", "install", "-g"]]
+
+
+def test_apply_renders_tool_skill_levels_without_linking_them(
+    bakebook: bakefile.MyBakebook, tool_skills: Path
+) -> None:
+    bakebook._apply()
+    assert _rendered(tool_skills) == {
+        "skillOverrides": {
+            "grilling": "on",
+            "orca-cli": "on",
+            "orchestration": "user-invocable-only",
+            "tidy": "user-invocable-only",
+        }
+    }
+    claude = tool_skills / ".claude" / "skills"
+    assert sorted(p.name for p in claude.iterdir()) == ["grilling", "tidy"]
+
+
+def test_lint_accepts_off_for_a_tool_skill(
+    bakebook: bakefile.MyBakebook, home: Path
+) -> None:
+    del home
+    off = ToolSkill("orca-computer-use", owner="Orca", level=Level.OFF)
+    with patch.object(bakefile.MyBakebook, "_get_tool_skills", return_value={off}):
+        bakebook._lint_skill_levels()
+
+
+def test_lint_fails_on_a_tool_skill_also_declared_with_a_source(
+    bakebook: bakefile.MyBakebook, home: Path
+) -> None:
+    del home
+    clash = ToolSkill("grilling", owner="Orca", level=Level.USER_ONLY)
+    with (
+        patch.object(bakefile.MyBakebook, "_get_tool_skills", return_value={clash}),
+        pytest.raises(SystemExit, match="grilling"),
+    ):
+        bakebook._lint_skill_levels()
 
 
 def _deployed(locked: dict[str, str], name: str) -> dict[str, object]:

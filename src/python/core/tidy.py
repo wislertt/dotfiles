@@ -3,7 +3,7 @@ import os
 import re
 import shlex
 import tomllib
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -490,9 +490,13 @@ def ssh_key_strays(listing: str) -> list[Stray]:
 
 
 def skill_strays(
-    home: Path, declared: set[str], kept: set[str], apm_home: Path
+    home: Path,
+    declared: set[str],
+    kept: set[str],
+    apm_home: Path,
+    tool_owned: Collection[str] = (),
 ) -> list[Stray]:
-    """Claude skill links that are broken or name an undeclared skill, which Tidy removes; undeclared skill folders and apm's default folder, which it only names."""
+    """Claude skill links that are broken or name an undeclared skill, which Tidy removes; undeclared skill folders and apm's default folder, which it only names. A tool's skills are its own, never Strays."""
     known = declared | kept
     links: list[Stray] = []
     folders: dict[str, list[Path]] = {}
@@ -500,6 +504,8 @@ def skill_strays(
         if not (home / where).is_dir():
             continue
         for entry in sorted((home / where).iterdir()):
+            if entry.name in tool_owned:
+                continue
             if where == skills.CLAUDE_SKILLS and entry.is_symlink():
                 if not entry.exists() or entry.name not in known:
                     links.append(
