@@ -4,6 +4,7 @@ from bake import console
 from bakelib import BaseSpace
 
 from src.python.core import skills
+from src.python.core import tidy as tidy_core
 
 
 class GlobalSkillsMixin(BaseSpace):
@@ -40,3 +41,11 @@ class GlobalSkillsMixin(BaseSpace):
                 console.warning(
                     f"Not linking skill {skill.name}: ~/.claude/skills/{skill.name} is something else"
                 )
+
+    def _skill_strays(self, kept: set[str]) -> list[tidy_core.Stray]:
+        # apm can't see Strays at user scope, so the folders are compared here
+        apm_home = self._apm_home()
+        declared = {s.name for s in self._get_global_skills()} | skills.deployed_skills(
+            apm_home / skills.LOCK_FILE
+        )
+        return tidy_core.skill_strays(Path.home(), declared, kept, apm_home)
