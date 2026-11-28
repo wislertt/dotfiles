@@ -1,3 +1,4 @@
+from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 from bake import command, console
@@ -10,6 +11,10 @@ from src.python.core import repo
 
 
 class ApplyMixin(FnoxSpace[str | None]):
+    if TYPE_CHECKING:
+        # GlobalSkillsMixin provides it in the bakebook
+        def _link_global_skills(self) -> None: ...
+
     @command()
     def apply(self) -> None:
         """Link dotfiles into ~ with mise (never overwrites a regular file), then assert use-time needs"""
@@ -17,6 +22,7 @@ class ApplyMixin(FnoxSpace[str | None]):
 
     def _apply(self) -> None:
         self._run_mise_dotfiles_apply()
+        self._link_global_skills()
         self._assert_dotfiles_readiness()
 
     def _run_mise_dotfiles_apply(self) -> None:
