@@ -3,16 +3,19 @@
 import json
 import os
 import re
+from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
 from typing import Any
+from urllib.parse import urlsplit
 
 import yaml
 
 MANIFEST_FILE = "apm.yml"
 LOCK_FILE = "apm.lock.yaml"
+GITHUB = "github.com"
 TARGET = "agent-skills"
 AGENT_SKILLS = Path(".agents/skills")
 CLAUDE_SKILLS = Path(".claude/skills")
@@ -82,11 +85,40 @@ def manifest(skills: set[Skill]) -> dict[str, Any]:
     }
 
 
+def manifest_text(skills: set[Skill]) -> str:
+    return yaml.safe_dump(manifest(skills), sort_keys=False)
+
+
 def write_manifest(apm_home: Path, skills: set[Skill]) -> Path:
     apm_home.mkdir(parents=True, exist_ok=True)
     path = apm_home / MANIFEST_FILE
-    path.write_text(yaml.safe_dump(manifest(skills), sort_keys=False))
+    path.write_text(manifest_text(skills))
     return path
+
+
+type _Locked = tuple[str, str, str]
+
+
+def _declared(entry: str | dict[str, str]) -> _Locked:
+    if isinstance(entry, str):
+        path, _, pin = entry.partition("#")
+        return GITHUB, path, pin
+    url = urlsplit(entry["git"])
+    repo = url.path.strip("/").removesuffix(".git")
+    return url.hostname or "", f"{repo}/{entry['path']}", entry["ref"]
+
+
+def _locked(dep: dict[str, Any]) -> _Locked:
+    path = "/".join(filter(None, (dep.get("repo_url"), dep.get("virtual_path"))))
+    pin = dep.get("constraint") or dep.get("resolved_ref") or ""
+    return dep.get("host") or GITHUB, path, pin
+
+
+def lock_matches(manifest: dict[str, Any], lock: dict[str, Any]) -> bool:
+    """True when the lock holds exactly the manifest's entries, each at its declared pin (offline)."""
+    entries = (manifest.get("dependencies") or {}).get("apm") or []
+    deps = lock.get("dependencies") or []
+    return Counter(map(_declared, entries)) == Counter(map(_locked, deps))
 
 
 def deployed_skills(lock: Path) -> set[str]:
