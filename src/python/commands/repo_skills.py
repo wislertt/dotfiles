@@ -26,6 +26,14 @@ class RepoSkillsMixin(BaseSpace):
     def _get_repo_skills(self) -> set[skills.Skill]:
         return set()
 
+    def _private_skill_sources(self) -> set[str]:
+        """Repos whose skills must never be committed to a public repo (`owner/repo`, or `host/path` off GitHub)."""
+        return set()
+
+    def _repo_is_private(self) -> bool:
+        """Override in a private repo's bakebook; a public repo refuses skills from a private source."""
+        return False
+
     def _get_mise_tools(self) -> set[str]:
         return {*super()._get_mise_tools(), "apm"}
 
@@ -106,7 +114,11 @@ class RepoSkillsMixin(BaseSpace):
             )
 
     def _refuse_repo_skills(self) -> None:
-        if found := repo_skills.refusals(self._get_repo_skills()):
+        if found := repo_skills.refusals(
+            self._get_repo_skills(),
+            private_repo=self._repo_is_private(),
+            private_sources=self._private_skill_sources(),
+        ):
             for reason in found:
                 console.error(reason)
             raise typer.Exit(1)

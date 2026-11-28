@@ -29,6 +29,9 @@ class RepoBook(RepoSkillsMixin, BaseSpace):
     def _get_repo_skills(self) -> set[Skill]:
         return super()._get_repo_skills() | set(DECLARED)
 
+    def _private_skill_sources(self) -> set[str]:
+        return {*super()._private_skill_sources(), "owner/own"}
+
 
 DECLARED = {GRILLING, ON_GITLAB}
 
@@ -381,3 +384,35 @@ def test_a_trial_flag_on_a_repo_skill_fails_before_anything_is_written(
     assert "trial" in err and "drafting" in err
     assert fake_ctx.commands == []
     assert list(root.iterdir()) == []
+
+
+OWN = Skill("owner/own/src/skills/drafting#main", Level.SHOWN)
+
+
+@pytest.mark.parametrize("step", ["repo_skills_sync", "repo_skills_check"])
+def test_a_skill_from_a_private_source_is_refused_in_a_public_repo(
+    book: RepoBook,
+    fake_ctx: FakeCtx,
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    step: str,
+) -> None:
+    monkeypatch.setattr(sys.modules[__name__], "DECLARED", {GRILLING, OWN})
+    with pytest.raises(typer.Exit):
+        getattr(book, step)()
+    err = capsys.readouterr().err
+    assert "private repo" in err and "drafting" in err
+    assert fake_ctx.commands == []
+    assert list(root.iterdir()) == []
+
+
+def test_a_private_repo_syncs_a_skill_from_a_private_source(
+    book: RepoBook, root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sys.modules[__name__], "DECLARED", {GRILLING, OWN})
+    with patch.object(RepoBook, "_repo_is_private", return_value=True):
+        book.repo_skills_sync()
+    assert (
+        "owner/own/src/skills/drafting#main" in _manifest(root)["dependencies"]["apm"]
+    )

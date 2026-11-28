@@ -139,6 +139,14 @@ def _locked(dep: dict[str, Any]) -> _Locked:
     return dep.get("host") or GITHUB, path, pin
 
 
+def source_repo(skill: Skill) -> str:
+    """The repo a skill comes from: `owner/repo` on GitHub, else `host/path/of/repo`."""
+    if isinstance(skill.source, GitSkill):
+        url = urlsplit(skill.source.git)
+        return f"{url.hostname}/{url.path.strip('/').removesuffix('.git')}"
+    return "/".join(PurePosixPath(skill.source.partition("#")[0]).parts[:2])
+
+
 def lock_matches(manifest: dict[str, Any], lock: dict[str, Any]) -> bool:
     """True when the lock holds exactly the manifest's entries, each at its declared pin (offline)."""
     entries = (manifest.get("dependencies") or {}).get("apm") or []
