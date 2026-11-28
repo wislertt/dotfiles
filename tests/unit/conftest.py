@@ -25,10 +25,13 @@ class FakeCtx:
         self.dry_run = False
         self.commands: list[list[str]] = []
         self.envs: list[dict[str, str]] = []
+        self.cwds: list[str | None] = []
 
     def run(self, cmd: list[str] | str, **kwargs: Any) -> SimpleNamespace:
         self.commands.append(cmd.split() if isinstance(cmd, str) else cmd)
         self.envs.append(kwargs.get("env") or {})
+        cwd = kwargs.get("cwd")
+        self.cwds.append(None if cwd is None else str(cwd))
         key = " ".join(self.commands[-1])
         returncode = 1 if key in self.failing else self.returncode
         if kwargs.get("check", True) and returncode:
@@ -68,6 +71,7 @@ def bakebook(fake_ctx: FakeCtx, fake_vault: FakeVault) -> Iterator[bakefile.MyBa
         book = bakefile.MyBakebook()
         fake_ctx.commands.clear()  # construction runs its own setup commands
         fake_ctx.envs.clear()
+        fake_ctx.cwds.clear()
         yield book
 
 

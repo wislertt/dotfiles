@@ -3,7 +3,15 @@ from typing import Any
 import pytest
 
 from src.python.core import skills
-from src.python.core.skills import GitSkill, Level, Skill
+from src.python.core.skills import (
+    CLAUDE,
+    GitSkill,
+    Harness,
+    Level,
+    Rendering,
+    Skill,
+    render_levels,
+)
 
 
 @pytest.mark.parametrize(
@@ -128,3 +136,27 @@ def test_a_lock_no_longer_matches_a_changed_manifest(
     manifest: dict[str, Any], lock: dict[str, Any]
 ) -> None:
     assert not skills.lock_matches(manifest, lock)
+
+
+def test_claude_code_expresses_every_level() -> None:
+    declared = [
+        Skill("o/r/shown#^1.0.0", Level.SHOWN),
+        Skill("o/r/typed#^1.0.0", Level.USER_ONLY),
+        Skill("o/r/off#^1.0.0", Level.OFF),
+    ]
+    assert render_levels(CLAUDE, declared) == Rendering(
+        {"off": "off", "shown": "on", "typed": "user-invocable-only"}, []
+    )
+
+
+def test_a_level_the_harness_cannot_express_falls_back_to_shown_and_is_reported() -> (
+    None
+):
+    off_only = Harness("Off-only", {Level.SHOWN: "enabled", Level.OFF: "disabled"})
+    declared = [
+        Skill("o/r/typed#^1.0.0", Level.USER_ONLY),
+        Skill("o/r/off#^1.0.0", Level.OFF),
+    ]
+    assert render_levels(off_only, declared) == Rendering(
+        {"off": "disabled", "typed": "enabled"}, ["typed"]
+    )

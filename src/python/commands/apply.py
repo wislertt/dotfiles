@@ -14,6 +14,8 @@ class ApplyMixin(FnoxSpace[str | None]):
     if TYPE_CHECKING:
         # GlobalSkillsMixin provides it in the bakebook
         def _link_global_skills(self) -> None: ...
+        def _global_skills_failures(self) -> list[str]: ...
+        def _render_skill_levels(self) -> None: ...
 
     @command()
     def apply(self) -> None:
@@ -21,6 +23,8 @@ class ApplyMixin(FnoxSpace[str | None]):
         self._apply()
 
     def _apply(self) -> None:
+        # the merge source mise reads for skillOverrides
+        self._render_skill_levels()
         self._run_mise_dotfiles_apply()
         self._link_global_skills()
         self._assert_dotfiles_readiness()
@@ -43,6 +47,7 @@ class ApplyMixin(FnoxSpace[str | None]):
         failures = self._bakelib_assert_failures()
         if not failures:
             failures = self._unresolved_secret_failures()
+        failures += self._global_skills_failures()
         if failures:
             for failure in failures:
                 console.error(failure)

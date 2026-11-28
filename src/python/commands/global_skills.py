@@ -5,6 +5,7 @@ from bake import console
 from bakelib import BaseSpace
 
 from src.python.core import repo, skills
+from src.python.core import tidy as tidy_core
 
 
 class GlobalSkillsMixin(BaseSpace):
@@ -59,10 +60,6 @@ class GlobalSkillsMixin(BaseSpace):
                 f"Relocked Global skills in {private.relative_to(repo.ROOT)}; commit the private repo"
             )
 
-    def _lint_fast(self) -> None:
-        super()._lint_fast()
-        self._lint_global_skills()
-
     def _lint_global_skills(self) -> None:
         if (private := self._private_apm_home()) and (
             drift := self._global_skills_drift(private)
@@ -78,3 +75,65 @@ class GlobalSkillsMixin(BaseSpace):
                 console.warning(
                     f"Not linking skill {skill.name}: ~/.claude/skills/{skill.name} is something else"
                 )
+
+    def _render_skill_levels(self) -> None:
+        if self.ctx.dry_run:
+            return
+        rendering = skills.write_claude_levels(Path.home(), self._get_global_skills())
+        for name in rendering.downgraded:
+            console.warning(
+                f"Skill {name} is Shown in {skills.CLAUDE.name}: it can't express its level"
+            )
+
+    def _lint_fast(self) -> None:
+        super()._lint_fast()
+        self._lint_global_skills()
+        self._lint_skill_levels()
+
+    def _lint_skill_levels(self) -> None:
+        if off := skills.off_on_their_own(self._get_global_skills()):
+            raise SystemExit(
+                f"Off only for a skill inside a package that can't be split (off_inside): {', '.join(off)}"
+            )
+
+    def _skill_strays(self, kept: set[str]) -> list[tidy_core.Stray]:
+        # apm can't see Strays at user scope, so the folders are compared here
+        apm_home = self._apm_home()
+        declared = {s.name for s in self._get_global_skills()} | skills.deployed_skills(
+            apm_home / skills.LOCK_FILE
+        )
+        return tidy_core.skill_strays(Path.home(), declared, kept, apm_home)
+
+    def _global_skills_failures(self) -> list[str]:
+        """What an agent won't find, by skill name only; reads, never writes."""
+        home = Path.home()
+        failures: list[str] = []
+        names = sorted(s.name for s in self._get_global_skills())
+        for name in names:
+            if not (home / skills.AGENT_SKILLS / name).is_dir():
+                failures.append(f"skill {name} is missing from ~/{skills.AGENT_SKILLS}")
+            elif not (home / skills.CLAUDE_SKILLS / name).exists():
+                failures.append(f"~/{skills.CLAUDE_SKILLS / name} does not resolve")
+        if names:
+            failures += self._global_skills_audit_failures()
+        return failures
+
+    def _global_skills_audit_failures(self) -> list[str]:
+        apm_home = self._apm_home()
+        if not (apm_home / skills.LOCK_FILE).is_file():
+            return ["Global skills lock is missing"]
+        # audit has no -g: run from APM_HOME it checks the user scope, offline
+        result = self.ctx.run(
+            ["apm", "audit", "--ci"],
+            env={"APM_HOME": str(apm_home)},
+            cwd=apm_home,
+            capture_output=True,
+            check=False,
+        )
+        if result.returncode == 0:
+            return []
+        # its report says how to fix; the Assert only names what differs
+        names = skills.skills_in_audit(f"{result.stdout or ''}{result.stderr or ''}")
+        return [f"skill {name} has edited or missing files" for name in names] or [
+            "apm audit failed"
+        ]
