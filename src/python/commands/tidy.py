@@ -2,12 +2,12 @@ import os
 import shutil
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated
+from typing import Annotated
 
 import typer
 from bake import command, console
-from bakelib.space import BaseSpace
 
+from src.python.commands.global_skills import GlobalSkillsMixin
 from src.python.core import brewfiles, repo, signing
 from src.python.core import tidy as core
 from src.python.core.tidy import Stray
@@ -18,14 +18,7 @@ IS_MACOS = sys.platform == "darwin"
 SYSTEM_BIN_DIRS = ("/usr/bin", "/bin", "/usr/sbin", "/sbin")
 
 
-class TidyMixin(BaseSpace):
-    if TYPE_CHECKING:
-        # MachineMixin provides it in the bakebook
-        def _roles(self) -> list[str]: ...
-
-        # GlobalSkillsMixin provides it in the bakebook
-        def _skill_strays(self, kept: set[str]) -> list[Stray]: ...
-
+class TidyMixin(GlobalSkillsMixin):
     @command(
         help="Remove every Stray bake can remove and list the rest with the command to run"
     )

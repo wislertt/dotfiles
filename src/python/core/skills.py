@@ -8,7 +8,7 @@ import re
 import shutil
 from collections import Counter
 from collections.abc import Iterable, Mapping
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -52,8 +52,6 @@ class Skill:
     level: Level
     # skills this package brings that can't be left out of it; the only place Off belongs
     off_inside: tuple[str, ...] = ()
-    # an Own skill used straight from the private checkout, never installed
-    trial: bool = False
 
     def __post_init__(self) -> None:
         if isinstance(self.source, str):
@@ -89,7 +87,20 @@ class ToolSkill:
             raise ValueError(f"tool skill {self.name!r} needs a name and an owner")
 
 
-type Declared = Skill | ToolSkill
+@dataclass(frozen=True)
+class OwnSkill:
+    """An Own skill used as a Global skill: Apply links it from the private checkout's `src/skills/<name>`, never installed."""
+
+    name: str
+    level: Level
+    off_inside: tuple[str, ...] = field(default=(), init=False)
+
+    def __post_init__(self) -> None:
+        if not self.name or "/" in self.name:
+            raise ValueError(f"own skill {self.name!r} needs a folder name")
+
+
+type Declared = Skill | ToolSkill | OwnSkill
 
 
 def _sort_key(entry: str | dict[str, str]) -> str:
@@ -103,9 +114,7 @@ def manifest(skills: set[Skill]) -> dict[str, Any]:
         "version": "0.0.0",
         "targets": [TARGET],
         "dependencies": {
-            "apm": sorted(
-                (s.manifest_entry() for s in skills if not s.trial), key=_sort_key
-            )
+            "apm": sorted((s.manifest_entry() for s in skills), key=_sort_key)
         },
     }
 
@@ -256,18 +265,24 @@ def claude_link_failure(home: Path, name: str) -> str | None:
     return None
 
 
-def own_folder(skill: Skill, companion: str) -> PurePosixPath | None:
-    """An Own skill's folder within the private companion (`src/skills/<name>`); None for any other skill."""
-    if not isinstance(skill.source, str):
-        return None
-    parts = PurePosixPath(skill.source.partition("#")[0]).parts
-    if "/".join(parts[:2]) != companion or parts[2:-1] != OWN_SKILLS.parts:
-        return None
-    return PurePosixPath(*parts[2:])
+def orphan_links(
+    home: Path, known: set[str], tool_owned: Iterable[str] = ()
+) -> list[Path]:
+    """Skill links that are broken in either folder, or in ~/.claude/skills name an undeclared skill; never a tool's."""
+    owned = set(tool_owned)
+    return [
+        entry
+        for where in (AGENT_SKILLS, CLAUDE_SKILLS)
+        if (home / where).is_dir()
+        for entry in sorted((home / where).iterdir())
+        if entry.name not in owned
+        and entry.is_symlink()
+        and (not entry.exists() or (where == CLAUDE_SKILLS and entry.name not in known))
+    ]
 
 
-def link_trial(home: Path, name: str, folder: Path) -> bool:
-    """Links ~/.agents/skills/<name> to the checkout's folder; False when something else is there."""
+def link_own(home: Path, name: str, folder: Path) -> bool:
+    """Links ~/.agents/skills/<name> to the Own skill's folder in the checkout; False when something else is there."""
     link = home / AGENT_SKILLS / name
     if link.is_symlink() and link.readlink() == folder:
         return True
@@ -275,20 +290,6 @@ def link_trial(home: Path, name: str, folder: Path) -> bool:
         return False
     link.parent.mkdir(parents=True, exist_ok=True)
     link.symlink_to(folder, target_is_directory=True)
-    return True
-
-
-def is_trial_link(home: Path, name: str, checkout: Path) -> bool:
-    """Whether ~/.agents/skills/<name> is a trial link into the checkout."""
-    link = home / AGENT_SKILLS / name
-    return link.is_symlink() and link.readlink().parent == checkout / OWN_SKILLS
-
-
-def unlink_trial(home: Path, name: str, checkout: Path) -> bool:
-    """Removes ~/.agents/skills/<name> when it is a trial link into the checkout, so the installer can deploy there."""
-    if not is_trial_link(home, name, checkout):
-        return False
-    (home / AGENT_SKILLS / name).unlink()
     return True
 
 
@@ -381,7 +382,7 @@ def downgraded_warning(harness: Harness, name: str) -> str:
     return f"Skill {name} is Shown in {harness.name}: it can't express its level"
 
 
-def off_on_their_own(skills: Iterable[Skill]) -> list[str]:
+def off_on_their_own(skills: Iterable[Skill | OwnSkill]) -> list[str]:
     """Skills declared Off outside a package: a skill unwanted everywhere is simply not declared."""
     return sorted(s.name for s in skills if s.level is Level.OFF)
 

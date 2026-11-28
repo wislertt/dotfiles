@@ -23,18 +23,18 @@ GlobalSkills = (
 
 class MyBakebook(
     SecretsMixin,
-    ApplyMixin,
     SetupUpdateMixin,
+    ApplyMixin,
     GlobalSkills,
     LintMixin,
     MacosSettingsMixin,
-    MachineMixin,
     TidyMixin,
+    MachineMixin,
     UvCacheMixin,
     ManagedContentMixin,
     GitHubActionsTools,
-    SubmodulesUtils,
     FnoxSpace[str | None],
+    SubmodulesUtils,
     PythonSpace,
 ):
     bake_manage_content: bool = True

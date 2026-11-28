@@ -19,3 +19,7 @@ Alternatives rejected:
 ## Amendment (2026-11-28): Setup removes a dropped Global skill
 
 Setup removes a Global skill only when its previous install deployed it and the current lock no longer does. `apm` 0.39.1 never deletes a skill the lock dropped (`install -g --frozen` leaves the folder), so a skill dropped on one machine would stay on every other one until Tidy named it. Setup records the skills each install deploys and deletes only those, with Apply's Claude link; nothing it did not deploy is touched. Update does the same after its `apm update`. Everything else above stands.
+
+## Amendment (2026-11-28): Apply removes the links of undeclared skills
+
+Apply, and so Setup, removes a skill link that Tidy would remove, when the skill it names is undeclared: a broken link in `~/.agents/skills` or `~/.claude/skills`, or any link in `~/.claude/skills`. Declared means in the bakebook or deployed by the lock; a name on a Keep list (`skill:` or `skill-link:`) is left. A link holds no content and Apply owns the skill links, so dropping a skill from the bakebook should not leave an agent a link to trip on until the next Tidy. A declared skill's broken link stays (Setup installs its target, and the Assert names it), a Tool skill's link is never touched, and a skill folder is still only named by Tidy. Everything else above stands.

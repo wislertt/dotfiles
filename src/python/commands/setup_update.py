@@ -1,13 +1,16 @@
 import os
 import shutil
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import typer
 from bake import Context, console
 from bake.utils.settings import PlatformType
 from bakelib.space import SubmodulesUtils
 
+from src.python.commands.apply import ApplyMixin
+from src.python.commands.global_skills import GlobalSkillsMixin
+from src.python.commands.machine import MachineMixin
+from src.python.commands.macos_settings import MacosSettingsMixin
 from src.python.core import brewfiles, repo, signing
 
 
@@ -33,17 +36,9 @@ def _brew_env() -> dict[str, str]:
     return env
 
 
-class SetupUpdateMixin(SubmodulesUtils):
-    if TYPE_CHECKING:
-        # ApplyMixin, MacosSettingsMixin and MachineMixin provide them in the bakebook
-        def _apply(self) -> None: ...
-        def _macos_settings(self, platform: PlatformType) -> None: ...
-        def _roles(self) -> list[str]: ...
-        def _machine_name(self) -> str: ...
-        def _name_this_machine(self) -> str: ...
-        def _install_global_skills(self) -> None: ...
-        def _update_global_skills(self) -> None: ...
-
+class SetupUpdateMixin(
+    ApplyMixin, MacosSettingsMixin, GlobalSkillsMixin, MachineMixin, SubmodulesUtils
+):
     def _brew_bundle(self, platform: PlatformType, verb: str) -> None:
         if platform != "macos":
             return

@@ -5,7 +5,7 @@ from unittest.mock import patch
 import pytest
 
 from src.python import bakefile
-from src.python.core.skills import Level, Skill, ToolSkill
+from src.python.core.skills import Level, OwnSkill, Skill, ToolSkill
 from tests.unit.conftest import FakeCtx
 
 GRILLING = Skill("mattpocock/skills/skills/productivity/grilling#^1.3.0", Level.SHOWN)
@@ -37,6 +37,7 @@ def home(
         patch.object(
             bakefile.MyBakebook, "_get_global_skills", return_value={GRILLING, TDD}
         ),
+        patch.object(bakefile.MyBakebook, "_get_own_skills", return_value=set()),
     ):
         yield home
 
@@ -61,6 +62,18 @@ def test_apply_reports_a_declared_skill_missing_from_agent_skills(
     err = capsys.readouterr().err
     assert "skill tdd is missing from ~/.agents/skills" in err
     assert "grilling" not in err
+
+
+def test_apply_reports_an_own_skill_whose_checkout_folder_is_gone(
+    bakebook: bakefile.MyBakebook, home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with patch.object(
+        bakefile.MyBakebook,
+        "_get_own_skills",
+        return_value={OwnSkill("drafting", Level.SHOWN)},
+    ):
+        _apply_fails(bakebook)
+    assert "skill drafting is missing from ~/.agents/skills" in capsys.readouterr().err
 
 
 def test_apply_reports_a_claude_link_that_does_not_resolve(

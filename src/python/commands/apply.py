@@ -1,4 +1,3 @@
-from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 from bake import command, console
@@ -6,17 +5,12 @@ from bakelib.refreshable_cache.fnox import run_fnox
 from bakelib.space import FnoxSpace
 from bakelib.space import fnox as fnox_space
 
+from src.python.commands.global_skills import GlobalSkillsMixin
 from src.python.commands.secrets import SECRET_KEYS
 from src.python.core import repo
 
 
-class ApplyMixin(FnoxSpace[str | None]):
-    if TYPE_CHECKING:
-        # GlobalSkillsMixin provides it in the bakebook
-        def _link_global_skills(self) -> None: ...
-        def _global_skills_failures(self) -> list[str]: ...
-        def _render_skill_levels(self) -> None: ...
-
+class ApplyMixin(GlobalSkillsMixin, FnoxSpace[str | None]):
     @command()
     def apply(self) -> None:
         """Link dotfiles into ~ with mise (never overwrites a regular file), then assert use-time needs"""

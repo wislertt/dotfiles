@@ -1,14 +1,15 @@
+from collections import Counter
 from pathlib import Path
 
 from bake import console
-from bakelib import BaseSpace
 
+from src.python.commands.machine import MachineMixin
 from src.python.core import repo, skills
 from src.python.core import tidy as tidy_core
 
 
-class GlobalSkillsMixin(BaseSpace):
-    """Global skills: Setup installs them with apm into ~/.agents/skills, Apply links each for Claude Code."""
+class GlobalSkillsMixin(MachineMixin):
+    """Global skills: Setup installs them with apm into ~/.agents/skills, Apply links Own skills there and each for Claude Code."""
 
     def _get_mise_tools(self) -> set[str]:
         return {*super()._get_mise_tools(), "apm"}
@@ -24,6 +25,12 @@ class GlobalSkillsMixin(BaseSpace):
     def _get_tool_skills(self) -> set[skills.ToolSkill]:
         return set()
 
+    def _get_own_skills(self) -> set[skills.OwnSkill]:
+        return set()
+
+    def _own_folder(self, name: str) -> Path:
+        return repo.ROOT / "private" / skills.OWN_SKILLS / name
+
     def _private_apm_home(self) -> Path | None:
         """The private companion's folder holding the committed manifest and lock, when it is checked out."""
         if not (repo.ROOT / "private" / "src").is_dir():
@@ -35,7 +42,7 @@ class GlobalSkillsMixin(BaseSpace):
 
     def _install_global_skills(self) -> None:
         console.start("Installing Global skills")
-        private, apm_home = self._prepare_global_skills()
+        private, apm_home = self._private_apm_home(), self._apm_home()
         cmd = ["apm", "install", "-g"]
         if private and not skills.drift(private, self._get_global_skills()):
             cmd.append("--frozen")
@@ -56,13 +63,15 @@ class GlobalSkillsMixin(BaseSpace):
             return
         record = skills.deployed_record()
         current = skills.deployed_skills(lock)
-        home, checkout = Path.home(), repo.ROOT / "private"
+        home = Path.home()
         tool_owned = {s.name for s in self._get_tool_skills()}
-        # a trial link replaced the copy, and a Tool skill is its tool's: neither is a dropped skill
+        own = {s.name for s in self._get_own_skills()}
+        # a Tool skill is its tool's, and an Own link is Apply's: neither is a dropped skill
         previous = {
             name
             for name in skills.read_deployed(record)
-            if name not in tool_owned and not skills.is_trial_link(home, name, checkout)
+            if name not in tool_owned
+            and not (name in own and (home / skills.AGENT_SKILLS / name).is_symlink())
         }
         for name in skills.remove_dropped(home, previous, current):
             console.warning(
@@ -70,24 +79,9 @@ class GlobalSkillsMixin(BaseSpace):
             )
         skills.write_deployed(record, current)
 
-    def _prepare_global_skills(self) -> tuple[Path | None, Path]:
-        """Checks the trial flags and unlinks a promoted trial skill; returns the private and the used APM_HOME."""
-        trial = self._trial_folders()
-        if not self.ctx.dry_run:
-            self._unlink_promoted(trial)
-        return self._private_apm_home(), self._apm_home()
-
-    def _unlink_promoted(self, trial: dict[str, Path]) -> None:
-        checkout = repo.ROOT / "private"
-        for skill in self._get_global_skills():
-            if skill.name not in trial and skills.unlink_trial(
-                Path.home(), skill.name, checkout
-            ):
-                console.info(f"Skill {skill.name} is off trial: installing it")
-
     def _update_global_skills(self) -> None:
         console.start("Updating Global skills")
-        private, apm_home = self._prepare_global_skills()
+        private, apm_home = self._private_apm_home(), self._apm_home()
         if not self.ctx.dry_run and (
             not private or skills.drift(private, self._get_global_skills())
         ):
@@ -119,46 +113,61 @@ class GlobalSkillsMixin(BaseSpace):
         ):
             raise SystemExit(f"{drift}; run `bake setup-dev`")
 
-    def _trial_folders(self) -> dict[str, Path]:
-        """Each trial skill's folder in the private checkout; a trial flag on anything but an Own skill is refused."""
-        companion = repo.private_companion()
-        folders: dict[str, Path] = {}
-        refused: list[str] = []
-        for skill in self._get_global_skills():
-            if not skill.trial:
-                continue
-            if companion and (folder := skills.own_folder(skill, companion)):
-                folders[skill.name] = repo.ROOT / "private" / folder
-            else:
-                refused.append(skill.name)
-        if refused:
-            raise SystemExit(
-                f"trial is only for Own skills (private companion, {skills.OWN_SKILLS}/<name>): "
-                + ", ".join(sorted(refused))
-            )
-        return folders
-
     def _link_global_skills(self) -> None:
         if self.ctx.dry_run:
             return
         home = Path.home()
-        for name, folder in sorted(self._trial_folders().items()):
-            if not skills.link_trial(home, name, folder):
+        own = sorted(self._get_own_skills(), key=lambda s: s.name)
+        for skill in own:
+            if not skills.link_own(home, skill.name, self._own_folder(skill.name)):
                 console.warning(
-                    f"Not linking trial skill {name}: ~/{skills.AGENT_SKILLS / name} is something else;"
-                    " run `bake setup-dev`"
+                    f"Not linking Own skill {skill.name}: ~/{skills.AGENT_SKILLS / skill.name} is something else"
                 )
-        for skill in sorted(self._get_global_skills(), key=lambda s: s.name):
-            if not skills.link_for_claude(home, skill.name):
+        names = sorted(
+            {s.name for s in self._get_global_skills()} | {s.name for s in own}
+        )
+        for name in names:
+            if not skills.link_for_claude(home, name):
                 console.warning(
-                    f"Not linking skill {skill.name}: ~/.claude/skills/{skill.name} is something else"
+                    f"Not linking skill {name}: ~/.claude/skills/{name} is something else"
                 )
+        self._remove_orphan_skill_links()
+
+    def _declared_skill_names(self) -> set[str]:
+        """Skills in the bakebook or deployed by the lock."""
+        return (
+            {s.name for s in self._get_global_skills()}
+            | {s.name for s in self._get_own_skills()}
+            | skills.deployed_skills(self._apm_home() / skills.LOCK_FILE)
+        )
+
+    def _remove_orphan_skill_links(self) -> None:
+        """Removes the links of undeclared skills that Tidy would, so a skill dropped from the bakebook leaves no link behind."""
+        home, declared = Path.home(), self._declared_skill_names()
+        tool_owned = {s.name for s in self._get_tool_skills()}
+        # a declared skill's broken link waits for Setup to install it, and the Assert names it
+        orphans = [
+            link
+            for link in skills.orphan_links(home, declared, tool_owned)
+            if link.name not in declared
+        ]
+        if not orphans:
+            return
+        keep = tidy_core.keep_list(repo.ROOT, self._roles())
+        kept = {k.partition(":")[2] for k in keep if k.startswith("skill:")}
+        for link in orphans:
+            if link.name in kept or f"skill-link:{link.name}" in keep:
+                continue
+            link.unlink()
+            console.info(
+                f"Removed skill link {skills.shown(link, home)}: broken or undeclared"
+            )
 
     def _render_skill_levels(self) -> None:
         if self.ctx.dry_run:
             return
         rendering = skills.write_claude_levels(
-            self._get_global_skills() | self._get_tool_skills()
+            self._get_global_skills() | self._get_tool_skills() | self._get_own_skills()
         )
         for name in rendering.downgraded:
             console.warning(skills.downgraded_warning(skills.CLAUDE, name))
@@ -167,53 +176,59 @@ class GlobalSkillsMixin(BaseSpace):
         super()._lint_fast()
         self._lint_global_skills()
         self._lint_skill_levels()
-        self._lint_trial_skills()
+        self._lint_own_skills()
 
-    def _lint_trial_skills(self) -> None:
-        for name in sorted(self._trial_folders()):
-            console.warning(
-                f"Skill {name} is on trial: drop the flag and run `bake setup-dev` to promote it"
+    def _lint_own_skills(self) -> None:
+        if missing := sorted(
+            s.name
+            for s in self._get_own_skills()
+            if not (self._own_folder(s.name) / "SKILL.md").is_file()
+        ):
+            raise SystemExit(
+                f"Own skill with no private/{skills.OWN_SKILLS}/<name>/SKILL.md: {', '.join(missing)}"
             )
 
     def _lint_skill_levels(self) -> None:
-        sourced = {s.name for s in self._get_global_skills()}
-        if both := sorted(sourced & {s.name for s in self._get_tool_skills()}):
-            raise SystemExit(
-                f"Declared both with a source and as a Tool skill: {', '.join(both)}"
+        counts = Counter(
+            s.name
+            for s in (
+                *self._get_global_skills(),
+                *self._get_tool_skills(),
+                *self._get_own_skills(),
             )
-        if off := skills.off_on_their_own(self._get_global_skills()):
+        )
+        if twice := sorted(name for name, n in counts.items() if n > 1):
+            raise SystemExit(
+                f"Declared more than once (with a source, as a Tool skill or as an Own skill): {', '.join(twice)}"
+            )
+        if off := skills.off_on_their_own(
+            self._get_global_skills() | self._get_own_skills()
+        ):
             raise SystemExit(
                 f"Off only for a skill inside a package that can't be split (off_inside): {', '.join(off)}"
             )
 
     def _skill_strays(self, kept: set[str]) -> list[tidy_core.Stray]:
         # apm can't see Strays at user scope, so the folders are compared here
-        apm_home = self._apm_home()
-        declared = {s.name for s in self._get_global_skills()} | skills.deployed_skills(
-            apm_home / skills.LOCK_FILE
+        return tidy_core.skill_strays(
+            Path.home(),
+            self._declared_skill_names(),
+            kept,
+            self._apm_home(),
+            tool_owned={s.name for s in self._get_tool_skills()},
         )
-        return [
-            *tidy_core.skill_strays(
-                Path.home(),
-                declared,
-                kept,
-                apm_home,
-                tool_owned={s.name for s in self._get_tool_skills()},
-            ),
-            *(tidy_core.Stray("trial", name) for name in sorted(self._trial_folders())),
-        ]
 
     def _global_skills_failures(self) -> list[str]:
         """What an agent won't find, by skill name only; reads, never writes."""
         home = Path.home()
         failures: list[str] = []
-        names = sorted(s.name for s in self._get_global_skills())
-        for name in names:
+        installed = {s.name for s in self._get_global_skills()}
+        for name in sorted(installed | {s.name for s in self._get_own_skills()}):
             if not (home / skills.AGENT_SKILLS / name).is_dir():
                 failures.append(f"skill {name} is missing from ~/{skills.AGENT_SKILLS}")
             elif failure := skills.claude_link_failure(home, name):
                 failures.append(failure)
-        if names:
+        if installed:
             failures += self._global_skills_audit_failures()
         return failures
 

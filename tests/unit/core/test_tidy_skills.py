@@ -56,3 +56,12 @@ def test_the_default_apm_folder_is_named_unless_it_is_apm_home(tmp_path: Path) -
         Stray("apm", "~/.apm", manual=f"rm -rf {tmp_path / '.apm'}"),
     ]
     assert tidy.skill_strays(tmp_path, set(), set(), tmp_path / ".apm") == []
+
+
+def test_a_broken_agent_skills_link_is_removed(tmp_path: Path) -> None:
+    own = tmp_path / ".agents/skills/drafting"
+    own.parent.mkdir(parents=True)
+    own.symlink_to(tmp_path / "checkout/src/skills/drafting")
+    assert tidy.skill_strays(tmp_path, set(), set(), tmp_path / "apm") == [
+        Stray("skill-link", "drafting", remove=(("rm", str(own)),)),
+    ]

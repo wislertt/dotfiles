@@ -39,7 +39,7 @@ SOURCES: tuple[tuple[str, tuple[str, ...], str | None], ...] = (
     ("Copies of mise tools", ("duplicate",), "mise"),
     ("GitHub signing keys", ("signing-key",), "gh"),
     ("GitHub SSH keys", ("ssh-key",), "gh"),
-    ("Skills", ("skill-link", "skill", "apm", "trial"), None),
+    ("Skills", ("skill-link", "skill", "apm"), None),
 )
 
 # most machines have no Rust, so its absence is not worth a line
@@ -68,7 +68,6 @@ NEEDS_YOU = {
     "signing-key": "never expires, so it may have been added by hand",
     "skill": "declared nowhere: declare it, keep it or remove it",
     "apm": "a manual apm -g without APM_HOME installed here",
-    "trial": "used from the private checkout: drop the flag and run `bake setup-dev`",
     "ssh-key": "git uses HTTPS, so a GitHub SSH key is unused unless you keep it",
 }
 
@@ -492,22 +491,21 @@ def skill_strays(
     apm_home: Path,
     tool_owned: Collection[str] = (),
 ) -> list[Stray]:
-    """Claude skill links that are broken or name an undeclared skill, which Tidy removes; undeclared skill folders and apm's default folder, which it only names. A tool's skills are its own, never Strays."""
+    """Skill links that are broken, or Claude ones naming an undeclared skill, which Tidy removes; undeclared skill folders and apm's default folder, which it only names. A tool's skills are its own, never Strays."""
     known = declared | kept
-    links: list[Stray] = []
+    orphans = skills.orphan_links(home, known, tool_owned)
+    links = [Stray("skill-link", p.name, remove=(("rm", str(p)),)) for p in orphans]
     folders: dict[str, list[Path]] = {}
     for where in (skills.AGENT_SKILLS, skills.CLAUDE_SKILLS):
         if not (home / where).is_dir():
             continue
         for entry in sorted((home / where).iterdir()):
-            if entry.name in tool_owned:
-                continue
-            if where == skills.CLAUDE_SKILLS and entry.is_symlink():
-                if not entry.exists() or entry.name not in known:
-                    links.append(
-                        Stray("skill-link", entry.name, remove=(("rm", str(entry)),))
-                    )
-            elif entry.is_dir() and entry.name not in known:
+            if (
+                entry.name not in tool_owned
+                and entry not in orphans
+                and entry.is_dir()
+                and entry.name not in known
+            ):
                 folders.setdefault(entry.name, []).append(entry)
     # a draft or a synced skill may be the only copy, so bake never deletes one
     return [

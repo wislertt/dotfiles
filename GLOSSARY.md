@@ -23,7 +23,7 @@ Run with `bake tidy`, on demand and not one of the four times. Removes every Str
 _Avoid_: Clean (`bake clean` is for files in the repo), prune, dedupe
 
 **Stray**:
-Something installed on the machine that no declaration accounts for: not in a mise config, not in a Brewfile, and not on a keep list. A copy of a declared mise tool elsewhere on `PATH` (a Homebrew `jq` after `jq` moved to `mise.toml`) is one kind of Stray; system directories, mise shims and project virtualenvs are not. So is a GitHub signing key that has expired or never expires, other than this machine's own, any SSH key on the GitHub account (git uses HTTPS), and a numbered or dated Rust toolchain that no repo under the repos roots in `src/lib/tidy.toml` pins (the `stable`, `beta` and `nightly` channels never are). In the skills folders, a `~/.claude/skills` link that is broken or names an undeclared skill (`skill-link`), an undeclared folder (`skill`) and a leftover `~/.apm` are Strays.
+Something installed on the machine that no declaration accounts for: not in a mise config, not in a Brewfile, and not on a keep list. A copy of a declared mise tool elsewhere on `PATH` (a Homebrew `jq` after `jq` moved to `mise.toml`) is one kind of Stray; system directories, mise shims and project virtualenvs are not. So is a GitHub signing key that has expired or never expires, other than this machine's own, any SSH key on the GitHub account (git uses HTTPS), and a numbered or dated Rust toolchain that no repo under the repos roots in `src/lib/tidy.toml` pins (the `stable`, `beta` and `nightly` channels never are). In the skills folders, a broken link, or a `~/.claude/skills` link that names an undeclared skill (`skill-link`), an undeclared folder (`skill`) and a leftover `~/.apm` are Strays.
 _Avoid_: Orphan, leftover, junk
 
 **Keep list**:
@@ -75,7 +75,7 @@ _Avoid_: GPG key (ambiguous with keys added by hand), rotation (renewal keeps th
 ### Skills
 
 **Own skill**:
-A skill written by the owner of these dotfiles. Every Own skill is private: it lives in the private companion repo and installs from there the same way an Upstream skill installs from its source repo. Whether it is a Global skill or a Repo skill depends on who declares it, not on where it lives.
+A skill written by the owner of these dotfiles. Every Own skill is private: it lives in the private companion repo's `src/skills/<name>`. As a Global skill it is declared by name and level, never installed: Apply links it from the private checkout, so an edit takes effect at once and the submodule commit pins it. Another repo that declares it as a Repo skill installs it from the companion like an Upstream skill.
 _Avoid_: Custom skill, local skill
 
 **Upstream skill**:
@@ -95,7 +95,7 @@ A Global skill that a tool installs and updates itself (Orca's skills), declared
 _Avoid_: Bundled skill, built-in skill
 
 **Skill manifest**:
-The declared list of skills, Upstream and Own, with their pins. The public one is in this repo; a private one in the private companion repo holds the Own skills and any Upstream skill that reveals an account or employer. A skill on disk that no manifest declares is a Stray.
+The declared list of skills installed from a source, with their pins. The public one is in this repo; a private one in the private companion repo holds any Upstream skill that reveals an account or employer. Global Own skills are not in it, since Apply links them from the checkout. A skill on disk that no manifest declares is a Stray.
 _Avoid_: Lock (the installer's own record), skill list
 
 **Skill visibility**:

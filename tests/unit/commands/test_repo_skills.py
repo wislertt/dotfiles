@@ -367,25 +367,6 @@ def test_sync_under_dry_run_writes_nothing(
     assert ["apm", "install"] in _apm(fake_ctx)
 
 
-@pytest.mark.parametrize("step", ["repo_skills_sync", "repo_skills_check"])
-def test_a_trial_flag_on_a_repo_skill_fails_before_anything_is_written(
-    book: RepoBook,
-    fake_ctx: FakeCtx,
-    root: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    step: str,
-) -> None:
-    drafting = Skill("owner/own/src/skills/drafting#main", Level.SHOWN, trial=True)
-    monkeypatch.setattr(sys.modules[__name__], "DECLARED", {GRILLING, drafting})
-    with pytest.raises(typer.Exit):
-        getattr(book, step)()
-    err = capsys.readouterr().err
-    assert "trial" in err and "drafting" in err
-    assert fake_ctx.commands == []
-    assert list(root.iterdir()) == []
-
-
 OWN = Skill("owner/own/src/skills/drafting#main", Level.SHOWN)
 
 

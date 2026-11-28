@@ -30,14 +30,12 @@ def test_a_new_manifest_takes_the_repo_folder_name() -> None:
     assert repo_skills.repo_manifest({}, set(), "my-repo")["name"] == "my-repo"
 
 
-def test_trial_and_private_sources_in_a_public_repo_are_refused() -> None:
-    trial = Skill("owner/own/src/skills/trying#main", Level.SHOWN, trial=True)
+def test_private_sources_in_a_public_repo_are_refused() -> None:
     found = repo_skills.refusals(
-        [GRILLING, OWN, trial], private_repo=False, private_sources={"owner/own"}
+        [GRILLING, OWN], private_repo=False, private_sources={"owner/own"}
     )
     assert found == [
-        "a skill from a private source is a Repo skill only in a private repo: drafting, trying",
-        "trial is only for Global skills: trying",
+        "a skill from a private source is a Repo skill only in a private repo: drafting",
     ]
 
 

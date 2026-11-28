@@ -6,6 +6,7 @@ from unittest.mock import PropertyMock, patch
 
 import pytest
 import typer
+from bake.ui import console as bake_console
 
 from src.python import bakefile
 from src.python.core import repo
@@ -49,6 +50,13 @@ class FakeVault:
 
     def has_value(self, key: str) -> bool:
         return key in self.values
+
+
+@pytest.fixture(autouse=True)
+def plain_console(monkeypatch: pytest.MonkeyPatch) -> None:
+    # `bake test` forces colour, and rich's path highlighting splits the text tests match
+    for console in (bake_console.out, bake_console.err):
+        monkeypatch.setattr(console, "no_color", True)
 
 
 @pytest.fixture

@@ -9,7 +9,7 @@ import pytest
 from src.python import bakefile
 from src.python.commands import tidy
 from src.python.core import tidy as tidy_core
-from src.python.core.skills import Level, Skill, ToolSkill
+from src.python.core.skills import Level, OwnSkill, Skill, ToolSkill
 from tests.unit.conftest import FakeCtx
 
 
@@ -39,6 +39,7 @@ class Machine:
         monkeypatch.setattr(tidy, "SYSTEM_BIN_DIRS", (str(home / "usr-bin"),))
         monkeypatch.delenv("XDG_STATE_HOME", raising=False)
         self.declare_skills()
+        monkeypatch.setattr(bakefile.MyBakebook, "_get_own_skills", lambda _: set())
         self.set_path()
 
     def declare_skills(self, *names: str) -> None:
@@ -1042,27 +1043,21 @@ def test_apm_folder_bake_uses_is_not_a_leftover(machine: Machine, run: Run) -> N
     assert run(check=True) == ([], 0)
 
 
-def test_each_skill_on_trial_is_listed_and_left_alone(
+def test_an_own_skill_linked_from_the_checkout_is_no_stray(
     machine: Machine, run: Run
 ) -> None:
-    (machine.root / ".gitmodules").write_text(
-        '[submodule "private"]\n\tpath = private\n\turl = https://github.com/owner/own.git\n'
-    )
     checkout = machine.root / "private/src/skills/drafting"
     checkout.mkdir(parents=True)
-    trial = Skill("owner/own/src/skills/drafting#main", Level.SHOWN, trial=True)
     machine.monkeypatch.setattr(
-        bakefile.MyBakebook, "_get_global_skills", lambda _: {trial}
+        bakefile.MyBakebook,
+        "_get_own_skills",
+        lambda _: {OwnSkill("drafting", Level.SHOWN)},
     )
     link = machine.home / ".agents/skills/drafting"
     link.parent.mkdir(parents=True)
     link.symlink_to(checkout)
     machine.claude_link("drafting")
-    lines, code = run(check=True)
-    assert (_listed(lines), code) == (["trial:drafting"], 1)
-    lines, _ = run()
-    assert "info: Skills: 1 need you" in lines
-    assert not [c for c in machine.ran() if c[0] == "rm"]
+    assert run(check=True) == ([], 0)
 
 
 def test_a_tool_skill_its_link_and_a_broken_link_to_it_are_never_strays(

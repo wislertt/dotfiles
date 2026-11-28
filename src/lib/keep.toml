@@ -2,3 +2,4 @@
 # Entries that reveal an account, employer or work setup go in private/src/lib/keep.toml.
 
 "app:Safari" = "ships with macOS"
+"skill:synced" = "Claude Code owns this cache of organisation-synced skills; syncClaudeAiSkills off stops it being used"

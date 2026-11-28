@@ -45,9 +45,6 @@ def refusals(
         found.append(
             f"a skill from a private source is a Repo skill only in a private repo: {', '.join(private)}"
         )
-    # a trial skill is a Global skill used from a checkout; a repo commits its copy
-    if trial := sorted(s.name for s in declared if s.trial):
-        found.append(f"trial is only for Global skills: {', '.join(trial)}")
     return found
 
 
