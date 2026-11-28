@@ -71,9 +71,14 @@ class GlobalSkillsMixin(BaseSpace):
             return
         record = skills.deployed_record()
         current = skills.deployed_skills(lock)
-        for name in skills.remove_dropped(
-            Path.home(), skills.read_deployed(record), current
-        ):
+        home, checkout = Path.home(), repo.ROOT / "private"
+        # a trial link replaced the copy; it is Apply's, not a dropped skill
+        previous = {
+            name
+            for name in skills.read_deployed(record)
+            if not skills.is_trial_link(home, name, checkout)
+        }
+        for name in skills.remove_dropped(home, previous, current):
             console.warning(
                 f"Removed skill {name}: no longer in the Global skills lock"
             )

@@ -225,12 +225,17 @@ def link_trial(home: Path, name: str, folder: Path) -> bool:
     return True
 
 
+def is_trial_link(home: Path, name: str, checkout: Path) -> bool:
+    """Whether ~/.agents/skills/<name> is a trial link into the checkout."""
+    link = home / AGENT_SKILLS / name
+    return link.is_symlink() and link.readlink().parent == checkout / OWN_SKILLS
+
+
 def unlink_trial(home: Path, name: str, checkout: Path) -> bool:
     """Removes ~/.agents/skills/<name> when it is a trial link into the checkout, so the installer can deploy there."""
-    link = home / AGENT_SKILLS / name
-    if not link.is_symlink() or link.readlink().parent != checkout / OWN_SKILLS:
+    if not is_trial_link(home, name, checkout):
         return False
-    link.unlink()
+    (home / AGENT_SKILLS / name).unlink()
     return True
 
 

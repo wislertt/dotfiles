@@ -10,7 +10,7 @@ import yaml
 from src.python import bakefile
 from src.python.commands import global_skills, machine, private_skills
 from src.python.commands.public_skills import PublicSkillsMixin
-from src.python.core import repo, signing
+from src.python.core import repo, signing, skills
 from src.python.core.skills import GitSkill, Level, Skill
 from tests.unit.conftest import FakeCtx
 
@@ -682,6 +682,54 @@ def test_setup_leaves_a_link_bake_did_not_make(
     link.symlink_to(elsewhere)
     bakebook._setup_dotfiles()
     assert link.readlink() == elsewhere
+
+
+DRAFTING_LOCKED = {
+    "repo_url": "owner/own",
+    "host": "github.com",
+    "resolved_ref": "main",
+    "virtual_path": "src/skills/drafting",
+}
+
+
+def test_setup_replaces_an_installed_copy_with_the_trial_link_once_it_goes_on_trial(
+    bakebook: bakefile.MyBakebook, private_apm: Path, home: Path, on_trial: Path
+) -> None:
+    _commit(
+        private_apm,
+        CURRENT,
+        [
+            _deployed(GRILLING_LOCKED, "grilling"),
+            _deployed(DRAFTING_LOCKED, "drafting"),
+        ],
+    )
+    _install(home, "drafting")
+    bakebook._setup_dotfiles()
+    _commit(private_apm, CURRENT, [_deployed(GRILLING_LOCKED, "grilling")])
+    with patch.object(
+        bakefile.MyBakebook, "_get_global_skills", return_value={GRILLING, DRAFTING}
+    ):
+        bakebook._setup_dotfiles()
+    assert (home / ".agents/skills/drafting").readlink() == on_trial
+    assert (home / ".claude/skills/drafting/SKILL.md").is_file()
+
+
+def test_setup_does_not_remove_a_trial_link_as_a_dropped_skill(
+    bakebook: bakefile.MyBakebook,
+    private_apm: Path,
+    home: Path,
+    on_trial: Path,
+    declared: None,
+) -> None:
+    _commit(private_apm, CURRENT, [_deployed(GRILLING_LOCKED, "grilling")])
+    # the last install deployed drafting; its copy has since gone and Apply linked the trial
+    skills.write_deployed(skills.deployed_record(), {"grilling", "drafting"})
+    bakebook._apply()
+    with patch.object(global_skills, "console") as console:
+        bakebook._setup_dotfiles()
+    assert (home / ".agents/skills/drafting").readlink() == on_trial
+    warned = " ".join(c.args[0] for c in console.warning.call_args_list)
+    assert "Removed skill drafting" not in warned
 
 
 def test_update_moves_every_pin_with_apm_home(
