@@ -21,7 +21,14 @@ REVIEW_PATHS = (
 
 
 class RepoSkillsMixin(BaseSpace):
-    """Repo skills: declared in the bakebook, installed by apm into the repo's committed .agents/skills."""
+    """Repo skills: declared in the bakebook, installed by apm into the repo's committed .agents/skills.
+
+    A library mixin for other repos' bakebooks (dotfiles doesn't compose it) until it moves to bakelib.
+    A converting repo adds `apm.yml`, `apm.lock.yaml`, `.agents/skills/**` and `.claude/skills/**`
+    to the editable ignore region of its managed `oxfmt.config.ts`: bakelib has no hook for it, and a
+    reformatted skill file no longer matches the lock's hashes. A private repo overrides
+    `_repo_is_private`; `_private_skill_sources` names the repos whose skills it must never publish.
+    """
 
     def _get_repo_skills(self) -> set[skills.Skill]:
         return set()
