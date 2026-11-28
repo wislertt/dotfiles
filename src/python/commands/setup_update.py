@@ -42,6 +42,7 @@ class SetupUpdateMixin(SubmodulesUtils):
         def _machine_name(self) -> str: ...
         def _name_this_machine(self) -> str: ...
         def _install_global_skills(self) -> None: ...
+        def _update_global_skills(self) -> None: ...
 
     def _brew_bundle(self, platform: PlatformType, verb: str) -> None:
         if platform != "macos":
@@ -165,6 +166,8 @@ class SetupUpdateMixin(SubmodulesUtils):
 
     def _update_dotfiles(self) -> None:
         """This repo's own Update steps, in order, after bakelib's."""
+        # after the tool upgrades, so the newest apm moves the pins
+        self._update_global_skills()
         if self.ctx.dry_run:
             return
         name = self._machine_name()
