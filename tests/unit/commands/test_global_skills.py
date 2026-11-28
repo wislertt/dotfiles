@@ -1,3 +1,4 @@
+import json
 import tomllib
 from collections.abc import Iterator
 from pathlib import Path
@@ -138,3 +139,102 @@ def test_apm_is_a_mise_tool_at_latest(bakebook: bakefile.MyBakebook) -> None:
     mise = tomllib.loads((repo.ROOT / "mise.toml").read_text())
     assert mise["tools"]["apm"] == "latest"
     assert "apm" in bakebook._get_required_cli_tools()
+
+
+def _rendered(home: Path) -> dict[str, object]:
+    return json.loads((home / ".local/state/dotfiles/claude/settings.json").read_text())
+
+
+def test_apply_renders_every_declared_level_into_skill_overrides(
+    bakebook: bakefile.MyBakebook, home: Path
+) -> None:
+    bakebook._apply()
+    assert _rendered(home) == {
+        "skillOverrides": {"grilling": "on", "tidy": "user-invocable-only"}
+    }
+
+
+def test_apply_renders_before_mise_merges_the_settings(
+    bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, home: Path
+) -> None:
+    seen: list[bool] = []
+    run = fake_ctx.run
+
+    def record(cmd: list[str], **kwargs: object) -> object:
+        if cmd[:1] == ["mise"]:
+            seen.append((home / ".local/state/dotfiles/claude/settings.json").is_file())
+        return run(cmd, **kwargs)
+
+    with patch.object(fake_ctx, "run", side_effect=record):
+        bakebook._apply()
+    assert seen == [True]
+
+
+def test_apply_leaves_every_skill_file_alone(
+    bakebook: bakefile.MyBakebook, home: Path
+) -> None:
+    installed = home / ".agents" / "skills" / "grilling"
+    installed.mkdir(parents=True)
+    skill_md = "---\nname: grilling\ndescription: Grill the user\n---\n"
+    (installed / "SKILL.md").write_text(skill_md)
+    bakebook._apply()
+    assert [p.name for p in installed.iterdir()] == ["SKILL.md"]
+    assert (installed / "SKILL.md").read_text() == skill_md
+
+
+def test_mise_merges_the_rendered_levels_as_enforced_keys() -> None:
+    entries = tomllib.loads((repo.ROOT / "mise.toml").read_text())["dotfiles"]
+    assert entries["~/.claude/settings.json/skills"] == {
+        "source": "~/.local/state/dotfiles/claude/settings.json",
+        "merge": True,
+    }
+
+
+DOCUMENTS = Skill(
+    "anthropics/skills/document-skills#^1.0.0", Level.SHOWN, off_inside=("pdf", "docx")
+)
+
+
+def test_lint_fails_on_a_skill_declared_off_on_its_own(
+    bakebook: bakefile.MyBakebook, home: Path
+) -> None:
+    del home
+    off = Skill("mattpocock/skills/skills/misc/unused#^1.0.0", Level.OFF)
+    with (
+        patch.object(
+            bakefile.MyBakebook, "_get_global_skills", return_value={GRILLING, off}
+        ),
+        pytest.raises(SystemExit, match="unused"),
+    ):
+        bakebook._lint_skill_levels()
+
+
+def test_lint_accepts_off_for_a_skill_inside_a_package_that_cannot_be_split(
+    bakebook: bakefile.MyBakebook, home: Path
+) -> None:
+    del home
+    with patch.object(
+        bakefile.MyBakebook, "_get_global_skills", return_value={GRILLING, DOCUMENTS}
+    ):
+        bakebook._lint_skill_levels()
+
+
+def test_apply_renders_off_for_each_skill_inside_a_package(
+    bakebook: bakefile.MyBakebook, home: Path
+) -> None:
+    with patch.object(
+        bakefile.MyBakebook, "_get_global_skills", return_value={DOCUMENTS}
+    ):
+        bakebook._apply()
+    assert _rendered(home) == {
+        "skillOverrides": {"document-skills": "on", "docx": "off", "pdf": "off"}
+    }
+
+
+def test_public_settings_turn_off_synced_and_bundled_skills() -> None:
+    entries = tomllib.loads((repo.ROOT / "mise.toml").read_text())["dotfiles"]
+    entry = entries["~/.claude/settings.json/public"]
+    assert entry["merge"] is True
+    settings = json.loads((repo.ROOT / entry["source"]).read_text())
+    assert settings["syncClaudeAiSkills"] is False
+    assert settings["disableBundledSkills"] is True
