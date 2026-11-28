@@ -42,6 +42,25 @@ class GlobalSkillsMixin(BaseSpace):
                     f"Not linking skill {skill.name}: ~/.claude/skills/{skill.name} is something else"
                 )
 
+    def _render_skill_levels(self) -> None:
+        if self.ctx.dry_run:
+            return
+        rendering = skills.write_claude_levels(Path.home(), self._get_global_skills())
+        for name in rendering.downgraded:
+            console.warning(
+                f"Skill {name} is Shown in {skills.CLAUDE.name}: it can't express its level"
+            )
+
+    def _lint_fast(self) -> None:
+        super()._lint_fast()
+        self._lint_skill_levels()
+
+    def _lint_skill_levels(self) -> None:
+        if off := skills.off_on_their_own(self._get_global_skills()):
+            raise SystemExit(
+                f"Off only for a skill inside a package that can't be split (off_inside): {', '.join(off)}"
+            )
+
     def _skill_strays(self, kept: set[str]) -> list[tidy_core.Stray]:
         # apm can't see Strays at user scope, so the folders are compared here
         apm_home = self._apm_home()
