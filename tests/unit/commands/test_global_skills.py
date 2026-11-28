@@ -1,6 +1,7 @@
 import json
 import tomllib
 from collections.abc import Iterator
+from contextlib import AbstractContextManager
 from pathlib import Path
 from unittest.mock import patch
 
@@ -895,3 +896,53 @@ def test_update_after_dropping_the_flag_never_deploys_through_the_trial_link(
     ):
         bakebook._update_dotfiles()
     assert seen == [False]
+
+
+def _update_writes_lock(
+    fake_ctx: FakeCtx, apm_home: Path, deps: list
+) -> AbstractContextManager[object]:
+    run = fake_ctx.run
+
+    def update(cmd: list[str], **kwargs: object) -> object:
+        if cmd[:2] == ["apm", "update"]:
+            (apm_home / "apm.lock.yaml").write_text(
+                yaml.safe_dump({"dependencies": deps})
+            )
+        return run(cmd, **kwargs)
+
+    return patch.object(fake_ctx, "run", side_effect=update)
+
+
+def test_update_removes_a_skill_its_relock_no_longer_deploys(
+    bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, private_apm: Path, home: Path
+) -> None:
+    tdd = "mattpocock/skills/skills/engineering/tdd#main"
+    deployed = [_deployed(GRILLING_LOCKED, "grilling"), _deployed(TDD_LOCKED, "tdd")]
+    _commit(private_apm, [*CURRENT, tdd], deployed)
+    for name in ("grilling", "tdd"):
+        _install(home, name)
+    bakebook._setup_dotfiles()
+    with _update_writes_lock(
+        fake_ctx, private_apm, [_deployed(GRILLING_LOCKED, "grilling")]
+    ):
+        bakebook._update_dotfiles()
+    assert _skill_entries(home, ".agents/skills") == ["grilling"]
+    assert "tdd" not in _skill_entries(home, ".claude/skills")
+
+
+def test_setup_after_update_removes_a_skill_update_deployed_and_the_lock_dropped(
+    bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, private_apm: Path, home: Path
+) -> None:
+    _commit(private_apm, CURRENT, [_deployed(GRILLING_LOCKED, "grilling")])
+    _install(home, "grilling")
+    bakebook._setup_dotfiles()
+    (home / ".agents/skills/tidy").mkdir()
+    with _update_writes_lock(
+        fake_ctx,
+        private_apm,
+        [_deployed(GRILLING_LOCKED, "grilling"), _deployed(TIDY_LOCKED, "tidy")],
+    ):
+        bakebook._update_dotfiles()
+    _commit(private_apm, CURRENT, [_deployed(GRILLING_LOCKED, "grilling")])
+    bakebook._setup_dotfiles()
+    assert _skill_entries(home, ".agents/skills") == ["grilling"]

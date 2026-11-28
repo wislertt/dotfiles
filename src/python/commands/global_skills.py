@@ -49,11 +49,7 @@ class GlobalSkillsMixin(BaseSpace):
 
     def _install_global_skills(self) -> None:
         console.start("Installing Global skills")
-        trial = self._trial_folders()
-        if not self.ctx.dry_run:
-            self._unlink_promoted(trial)
-        private = self._private_apm_home()
-        apm_home = private or skills.disposable_apm_home()
+        private, apm_home = self._prepare_global_skills()
         cmd = ["apm", "install", "-g"]
         if private and not self._global_skills_drift(private):
             cmd.append("--frozen")
@@ -68,7 +64,7 @@ class GlobalSkillsMixin(BaseSpace):
             )
 
     def _remove_dropped_global_skills(self, apm_home: Path) -> None:
-        """After an install: apm leaves a skill a pulled lock dropped, so Setup deletes it here."""
+        """After an install or update: apm leaves a skill a pulled lock dropped, so Setup deletes it here."""
         lock = apm_home / skills.LOCK_FILE
         if self.ctx.dry_run or not lock.is_file():
             return
@@ -88,6 +84,13 @@ class GlobalSkillsMixin(BaseSpace):
             )
         skills.write_deployed(record, current)
 
+    def _prepare_global_skills(self) -> tuple[Path | None, Path]:
+        """Checks the trial flags and unlinks a promoted trial skill; returns the private and the used APM_HOME."""
+        trial = self._trial_folders()
+        if not self.ctx.dry_run:
+            self._unlink_promoted(trial)
+        return self._private_apm_home(), self._apm_home()
+
     def _unlink_promoted(self, trial: dict[str, Path]) -> None:
         checkout = repo.ROOT / "private"
         for skill in self._get_global_skills():
@@ -98,11 +101,7 @@ class GlobalSkillsMixin(BaseSpace):
 
     def _update_global_skills(self) -> None:
         console.start("Updating Global skills")
-        trial = self._trial_folders()
-        if not self.ctx.dry_run:
-            self._unlink_promoted(trial)
-        private = self._private_apm_home()
-        apm_home = private or skills.disposable_apm_home()
+        private, apm_home = self._prepare_global_skills()
         if not self.ctx.dry_run and (not private or self._global_skills_drift(private)):
             skills.write_manifest(apm_home, self._get_global_skills())
         before = self._global_skills_snapshot(apm_home)
@@ -118,6 +117,7 @@ class GlobalSkillsMixin(BaseSpace):
                 )
         else:
             console.echo("Global skills unchanged")
+        self._remove_dropped_global_skills(apm_home)
 
     def _global_skills_snapshot(self, apm_home: Path) -> dict[str, str]:
         names = {s.name for s in self._get_global_skills()} | skills.deployed_skills(
