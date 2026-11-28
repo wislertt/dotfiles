@@ -792,6 +792,18 @@ def test_setup_does_not_remove_a_trial_link_as_a_dropped_skill(
     assert "Removed skill drafting" not in warned
 
 
+def test_setup_never_removes_a_tool_skill_the_lock_once_deployed(
+    bakebook: bakefile.MyBakebook, private_apm: Path, tool_skills: Path
+) -> None:
+    _commit(private_apm, CURRENT, [_deployed(GRILLING_LOCKED, "grilling")])
+    _install(tool_skills, "orca-cli")
+    # an earlier install deployed orca-cli; it is now declared as Orca's
+    skills.write_deployed(skills.deployed_record(), {"grilling", "orca-cli"})
+    bakebook._setup_dotfiles()
+    assert (tool_skills / ".agents/skills/orca-cli/SKILL.md").is_file()
+    assert (tool_skills / ".claude/skills/orca-cli").is_symlink()
+
+
 def test_update_moves_every_pin_with_apm_home(
     bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, home: Path
 ) -> None:

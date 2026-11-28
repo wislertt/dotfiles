@@ -75,11 +75,12 @@ class GlobalSkillsMixin(BaseSpace):
         record = skills.deployed_record()
         current = skills.deployed_skills(lock)
         home, checkout = Path.home(), repo.ROOT / "private"
-        # a trial link replaced the copy; it is Apply's, not a dropped skill
+        tool_owned = {s.name for s in self._get_tool_skills()}
+        # a trial link replaced the copy, and a Tool skill is its tool's: neither is a dropped skill
         previous = {
             name
             for name in skills.read_deployed(record)
-            if not skills.is_trial_link(home, name, checkout)
+            if name not in tool_owned and not skills.is_trial_link(home, name, checkout)
         }
         for name in skills.remove_dropped(home, previous, current):
             console.warning(
