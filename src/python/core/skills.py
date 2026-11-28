@@ -154,6 +154,20 @@ def lock_matches(manifest: dict[str, Any], lock: dict[str, Any]) -> bool:
     return Counter(map(_declared, entries)) == Counter(map(_locked, deps))
 
 
+def drift(apm_home: Path, declared: set[Skill]) -> str | None:
+    """Why the committed manifest or lock in apm_home is not what these declarations generate, if it is not."""
+    manifest_path = apm_home / MANIFEST_FILE
+    lock = apm_home / LOCK_FILE
+    generated = manifest_text(declared)
+    if not manifest_path.is_file() or manifest_path.read_text() != generated:
+        return f"{manifest_path} differs from the declared Global skills"
+    if not lock.is_file() or not lock_matches(
+        yaml.safe_load(generated), yaml.safe_load(lock.read_text()) or {}
+    ):
+        return f"{lock} does not match {manifest_path.name}"
+    return None
+
+
 def deployed_skills(lock: Path) -> set[str]:
     """Names of the skill folders the lock deploys to ~/.agents/skills; none without a lock."""
     if not lock.is_file():
@@ -278,7 +292,8 @@ def unlink_trial(home: Path, name: str, checkout: Path) -> bool:
     return True
 
 
-def _shown(path: Path, home: Path) -> str:
+def shown(path: Path, home: Path) -> str:
+    """A path as the owner reads it: `~/...` under home."""
     return f"~/{path.relative_to(home)}" if path.is_relative_to(home) else str(path)
 
 
@@ -299,7 +314,7 @@ def snapshot(home: Path, apm_home: Path, names: Iterable[str]) -> dict[str, str]
         for f in folder.rglob("*")
         if f.is_file()
     ]
-    return {_shown(f, home): _text(f) for f in files if f.is_file()}
+    return {shown(f, home): _text(f) for f in files if f.is_file()}
 
 
 def diff(before: Mapping[str, str], after: Mapping[str, str]) -> str:
@@ -360,6 +375,10 @@ def render_levels(harness: Harness, skills: Iterable[Declared]) -> Rendering:
             downgraded.append(name)
         values[name] = harness.values.get(level, harness.values[Level.SHOWN])
     return Rendering(values, downgraded)
+
+
+def downgraded_warning(harness: Harness, name: str) -> str:
+    return f"Skill {name} is Shown in {harness.name}: it can't express its level"
 
 
 def off_on_their_own(skills: Iterable[Skill]) -> list[str]:

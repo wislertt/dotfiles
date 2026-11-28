@@ -116,9 +116,7 @@ class RepoSkillsMixin(BaseSpace):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(settings, indent=4) + "\n")
         for name in downgraded:
-            console.warning(
-                f"Skill {name} is Shown in {skills.CLAUDE.name}: it can't express its level"
-            )
+            console.warning(skills.downgraded_warning(skills.CLAUDE, name))
 
     def _refuse_repo_skills(self) -> None:
         if found := repo_skills.refusals(

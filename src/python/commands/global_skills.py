@@ -1,6 +1,5 @@
 from pathlib import Path
 
-import yaml
 from bake import console
 from bakelib import BaseSpace
 
@@ -34,24 +33,11 @@ class GlobalSkillsMixin(BaseSpace):
     def _apm_home(self) -> Path:
         return self._private_apm_home() or skills.disposable_apm_home()
 
-    def _global_skills_drift(self, apm_home: Path) -> str | None:
-        """Why the committed manifest or lock is not what the declarations generate, if it is not."""
-        manifest = apm_home / skills.MANIFEST_FILE
-        lock = apm_home / skills.LOCK_FILE
-        generated = skills.manifest_text(self._get_global_skills())
-        if not manifest.is_file() or manifest.read_text() != generated:
-            return f"{manifest} differs from the declared Global skills"
-        if not lock.is_file() or not skills.lock_matches(
-            yaml.safe_load(generated), yaml.safe_load(lock.read_text()) or {}
-        ):
-            return f"{lock} does not match {manifest.name}"
-        return None
-
     def _install_global_skills(self) -> None:
         console.start("Installing Global skills")
         private, apm_home = self._prepare_global_skills()
         cmd = ["apm", "install", "-g"]
-        if private and not self._global_skills_drift(private):
+        if private and not skills.drift(private, self._get_global_skills()):
             cmd.append("--frozen")
         elif not self.ctx.dry_run:
             skills.write_manifest(apm_home, self._get_global_skills())
@@ -102,7 +88,9 @@ class GlobalSkillsMixin(BaseSpace):
     def _update_global_skills(self) -> None:
         console.start("Updating Global skills")
         private, apm_home = self._prepare_global_skills()
-        if not self.ctx.dry_run and (not private or self._global_skills_drift(private)):
+        if not self.ctx.dry_run and (
+            not private or skills.drift(private, self._get_global_skills())
+        ):
             skills.write_manifest(apm_home, self._get_global_skills())
         before = self._global_skills_snapshot(apm_home)
         self.ctx.run(["apm", "update", "-g", "--yes"], env={"APM_HOME": str(apm_home)})
@@ -127,7 +115,7 @@ class GlobalSkillsMixin(BaseSpace):
 
     def _lint_global_skills(self) -> None:
         if (private := self._private_apm_home()) and (
-            drift := self._global_skills_drift(private)
+            drift := skills.drift(private, self._get_global_skills())
         ):
             raise SystemExit(f"{drift}; run `bake setup-dev`")
 
@@ -173,9 +161,7 @@ class GlobalSkillsMixin(BaseSpace):
             self._get_global_skills() | self._get_tool_skills()
         )
         for name in rendering.downgraded:
-            console.warning(
-                f"Skill {name} is Shown in {skills.CLAUDE.name}: it can't express its level"
-            )
+            console.warning(skills.downgraded_warning(skills.CLAUDE, name))
 
     def _lint_fast(self) -> None:
         super()._lint_fast()
