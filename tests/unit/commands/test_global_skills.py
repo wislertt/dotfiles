@@ -463,3 +463,73 @@ def test_lint_fails_on_a_tool_skill_also_declared_with_a_source(
         pytest.raises(SystemExit, match="grilling"),
     ):
         bakebook._lint_skill_levels()
+
+
+def test_update_moves_every_pin_with_apm_home(
+    bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, home: Path
+) -> None:
+    bakebook._update_dotfiles()
+    assert _apm_runs(fake_ctx) == [
+        (["apm", "update", "-g", "--yes"], {"APM_HOME": str(_apm_home(home))})
+    ]
+
+
+def test_with_private_update_moves_the_committed_lock(
+    bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, private_apm: Path
+) -> None:
+    _commit(private_apm, CURRENT, [GRILLING_LOCKED, TIDY_LOCKED])
+    bakebook._update_dotfiles()
+    assert _apm_runs(fake_ctx) == [
+        (["apm", "update", "-g", "--yes"], {"APM_HOME": str(private_apm)})
+    ]
+
+
+def test_update_prints_the_diff_of_the_lock_and_skill_files(
+    bakebook: bakefile.MyBakebook,
+    fake_ctx: FakeCtx,
+    private_apm: Path,
+    home: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    grilling = {**GRILLING_LOCKED, "deployed_files": [".agents/skills/grilling"]}
+    _commit(private_apm, CURRENT, [grilling, TIDY_LOCKED])
+    installed = home / ".agents" / "skills" / "grilling"
+    installed.mkdir(parents=True)
+    (installed / "SKILL.md").write_text("Ask one question at a time.\n")
+    (installed / "notes.md").write_text("unchanged\n")
+    run = fake_ctx.run
+
+    def upstream_moved(cmd: list[str], **kwargs: object) -> object:
+        if cmd[:2] == ["apm", "update"]:
+            moved = {**grilling, "resolved_ref": "v1.4.0"}
+            _commit(private_apm, CURRENT, [moved, TIDY_LOCKED])
+            (installed / "SKILL.md").write_text("Ask one question, then wait.\n")
+            (installed / "examples.md").write_text("A new file.\n")
+        return run(cmd, **kwargs)
+
+    with patch.object(fake_ctx, "run", side_effect=upstream_moved):
+        bakebook._update_dotfiles()
+    out = capsys.readouterr().out
+    assert "-  resolved_ref: v1.3.2\n+  resolved_ref: v1.4.0" in out
+    assert "--- ~/.agents/skills/grilling/SKILL.md" in out
+    assert "-Ask one question at a time.\n+Ask one question, then wait." in out
+    assert "+++ ~/.agents/skills/grilling/examples.md" in out
+    assert "notes.md" not in out
+
+
+def test_update_says_so_when_no_skill_changed(
+    bakebook: bakefile.MyBakebook,
+    private_apm: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _commit(private_apm, CURRENT, [GRILLING_LOCKED, TIDY_LOCKED])
+    bakebook._update_dotfiles()
+    assert "Global skills unchanged" in capsys.readouterr().out
+
+
+def test_setup_never_moves_a_pin(
+    bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, private_apm: Path
+) -> None:
+    _commit(private_apm, CURRENT, [GRILLING_LOCKED, TIDY_LOCKED])
+    bakebook._setup_dotfiles()
+    assert [c for c, _ in _apm_runs(fake_ctx) if "update" in c] == []

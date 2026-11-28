@@ -63,6 +63,32 @@ class GlobalSkillsMixin(BaseSpace):
                 f"Relocked Global skills in {private.relative_to(repo.ROOT)}; commit the private repo"
             )
 
+    def _update_global_skills(self) -> None:
+        console.start("Updating Global skills")
+        private = self._private_apm_home()
+        apm_home = private or skills.disposable_apm_home()
+        if not self.ctx.dry_run and (not private or self._global_skills_drift(private)):
+            skills.write_manifest(apm_home, self._get_global_skills())
+        before = self._global_skills_snapshot(apm_home)
+        self.ctx.run(["apm", "update", "-g", "--yes"], env={"APM_HOME": str(apm_home)})
+        if self.ctx.dry_run:
+            return
+        # the owner reviews the content that moved, not a version number
+        if changes := skills.diff(before, self._global_skills_snapshot(apm_home)):
+            console.echo(changes, markup=False, highlight=False, end="")
+            if private:
+                console.warning(
+                    f"Global skills moved in {private.relative_to(repo.ROOT)}; commit the private repo"
+                )
+        else:
+            console.echo("Global skills unchanged")
+
+    def _global_skills_snapshot(self, apm_home: Path) -> dict[str, str]:
+        names = {s.name for s in self._get_global_skills()} | skills.deployed_skills(
+            apm_home / skills.LOCK_FILE
+        )
+        return skills.snapshot(Path.home(), apm_home, names)
+
     def _lint_global_skills(self) -> None:
         if (private := self._private_apm_home()) and (
             drift := self._global_skills_drift(private)
