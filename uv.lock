@@ -284,6 +284,7 @@ source = { virtual = "." }
 dependencies = [
     { name = "bakefile", extra = ["lib"] },
     { name = "identify" },
+    { name = "pyyaml" },
     { name = "typer" },
 ]
 
@@ -298,6 +299,7 @@ dev = [
 requires-dist = [
     { name = "bakefile", extras = ["lib"], specifier = ">=0.0.92" },
     { name = "identify", specifier = ">=2.6.20" },
+    { name = "pyyaml", specifier = ">=6" },
     { name = "typer", specifier = ">=0.15.0" },
 ]
 

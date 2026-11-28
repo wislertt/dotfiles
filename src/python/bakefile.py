@@ -5,6 +5,7 @@ from src.python.commands.lint import LintMixin
 from src.python.commands.machine import MachineMixin
 from src.python.commands.macos_settings import MacosSettingsMixin
 from src.python.commands.managed_content import ManagedContentMixin
+from src.python.commands.public_skills import PublicSkillsMixin
 from src.python.commands.secrets import SecretsMixin
 from src.python.commands.setup_update import SetupUpdateMixin
 from src.python.commands.tidy import TidyMixin
@@ -15,6 +16,7 @@ class MyBakebook(
     SecretsMixin,
     ApplyMixin,
     SetupUpdateMixin,
+    PublicSkillsMixin,
     LintMixin,
     MacosSettingsMixin,
     MachineMixin,

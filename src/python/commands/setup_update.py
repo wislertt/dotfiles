@@ -41,6 +41,7 @@ class SetupUpdateMixin(SubmodulesUtils):
         def _roles(self) -> list[str]: ...
         def _machine_name(self) -> str: ...
         def _name_this_machine(self) -> str: ...
+        def _install_global_skills(self) -> None: ...
 
     def _brew_bundle(self, platform: PlatformType, verb: str) -> None:
         if platform != "macos":
@@ -153,6 +154,8 @@ class SetupUpdateMixin(SubmodulesUtils):
 
     def _setup_dotfiles(self) -> None:
         """This repo's own Setup steps, in order, after bakelib's."""
+        # after mise tools so apm exists, before Apply so its links have targets
+        self._install_global_skills()
         # before the key, so the assert runs once the age key and token exist
         self._apply()
         if self.ctx.dry_run:
