@@ -1,6 +1,7 @@
 """Skill declarations, shared by Global skills and Repo skills; names no bakelib and no installer CLI."""
 
 import os
+import re
 from dataclasses import asdict, dataclass
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
@@ -9,9 +10,11 @@ from typing import Any
 import yaml
 
 MANIFEST_FILE = "apm.yml"
+LOCK_FILE = "apm.lock.yaml"
 TARGET = "agent-skills"
 AGENT_SKILLS = Path(".agents/skills")
 CLAUDE_SKILLS = Path(".claude/skills")
+_AUDITED_SKILL = re.compile(rf"{re.escape(str(AGENT_SKILLS))}/([^/\s]+)")
 
 
 class Level(StrEnum):
@@ -98,3 +101,8 @@ def link_for_claude(home: Path, name: str) -> bool:
     link.parent.mkdir(parents=True, exist_ok=True)
     link.symlink_to(target, target_is_directory=True)
     return True
+
+
+def skills_in_audit(output: str) -> list[str]:
+    """The skill folders an installer audit report names, sorted, each once."""
+    return sorted(set(_AUDITED_SKILL.findall(output)))
