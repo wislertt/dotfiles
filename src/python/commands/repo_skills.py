@@ -226,6 +226,12 @@ class RepoSkillsMixin(BaseSpace):
         if not self._has_repo_skills(root):
             return
         self._refuse_repo_skills()
+        if copies := repo_skills.global_copies(
+            Path.home(), (s.name for s in self._get_repo_skills())
+        ):
+            for path in copies:
+                console.error(f"{path} is a Global copy of a Repo skill: drop one")
+            raise typer.Exit(1)
         if drift := self._repo_skills_drift(root):
             for reason in drift:
                 console.error(reason)

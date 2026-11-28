@@ -416,3 +416,28 @@ def test_a_private_repo_syncs_a_skill_from_a_private_source(
     assert (
         "owner/own/src/skills/drafting#main" in _manifest(root)["dependencies"]["apm"]
     )
+
+
+@pytest.mark.parametrize("where", [".agents/skills", ".claude/skills"])
+def test_check_fails_on_a_repo_skill_also_installed_globally(
+    book: RepoBook, root: Path, capsys: pytest.CaptureFixture[str], where: str
+) -> None:
+    book.repo_skills_sync()
+    (Path.home() / where / "grilling").mkdir(parents=True)
+    capsys.readouterr()
+    with pytest.raises(typer.Exit):
+        book.repo_skills_check()
+    err = capsys.readouterr().err
+    assert f"~/{where}/grilling" in err
+    assert "tidy" not in err
+    del root
+
+
+def test_sync_writes_its_files_then_fails_on_a_repo_skill_also_installed_globally(
+    book: RepoBook, root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (Path.home() / ".agents/skills/grilling").mkdir(parents=True)
+    with pytest.raises(typer.Exit):
+        book.repo_skills_sync()
+    assert "~/.agents/skills/grilling" in capsys.readouterr().err
+    assert (root / "apm.yml").is_file()

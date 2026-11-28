@@ -51,6 +51,16 @@ def refusals(
     return found
 
 
+def global_copies(home: Path, names: Iterable[str]) -> list[str]:
+    """Each user-level skill entry, as `~/...`, that agents would read beside the repo's copy."""
+    return [
+        f"~/{where / name}"
+        for name in sorted(names)
+        for where in (skills.AGENT_SKILLS, skills.CLAUDE_SKILLS)
+        if (home / where / name).exists() or (home / where / name).is_symlink()
+    ]
+
+
 POLICY_FILE = "apm-policy.yml"
 # Strays: any folder in .agents/skills the lock does not list fails the audit
 POLICY: dict[str, Any] = {
