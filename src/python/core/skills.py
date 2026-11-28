@@ -1,8 +1,11 @@
 """Skill declarations, shared by Global skills and Repo skills; names no bakelib and no installer CLI."""
 
+import difflib
+import hashlib
 import json
 import os
 import re
+import shutil
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass
@@ -20,8 +23,6 @@ TARGET = "agent-skills"
 AGENT_SKILLS = Path(".agents/skills")
 CLAUDE_SKILLS = Path(".claude/skills")
 _AUDITED_SKILL = re.compile(rf"{re.escape(str(AGENT_SKILLS))}/([^/\s]+)")
-# fixed under ~ (not XDG_STATE_HOME): the mise.toml merge entry names it as a literal source
-CLAUDE_LEVELS = Path(".local/state/dotfiles/claude/settings.json")
 
 
 class Level(StrEnum):
@@ -138,9 +139,50 @@ def deployed_skills(lock: Path) -> set[str]:
     }
 
 
-def disposable_apm_home() -> Path:
+def _state_dir() -> Path:
     state = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local/state")
-    return Path(state) / "dotfiles" / "apm"
+    return Path(state) / "dotfiles"
+
+
+def disposable_apm_home() -> Path:
+    return _state_dir() / "apm"
+
+
+def claude_levels() -> Path:
+    """The rendered levels; src/merge/.claude/settings.skills.json.tera reads them from here."""
+    return _state_dir() / "claude" / "settings.json"
+
+
+def deployed_record() -> Path:
+    """Where Setup records the skill folders its last install deployed, private companion or not."""
+    return _state_dir() / "skills" / "deployed.txt"
+
+
+def read_deployed(record: Path) -> set[str]:
+    return set(record.read_text().split()) if record.is_file() else set()
+
+
+def write_deployed(record: Path, names: set[str]) -> None:
+    record.parent.mkdir(parents=True, exist_ok=True)
+    record.write_text("".join(f"{name}\n" for name in sorted(names)))
+
+
+def remove_dropped(home: Path, previous: set[str], current: set[str]) -> list[str]:
+    """Deletes each skill folder the previous install deployed and the current one doesn't, with its Claude link."""
+    dropped = sorted(previous - current)
+    for name in dropped:
+        folder = home / AGENT_SKILLS / name
+        if folder.is_symlink() or folder.is_file():
+            folder.unlink()
+        elif folder.is_dir():
+            shutil.rmtree(folder)
+        link = home / CLAUDE_SKILLS / name
+        # only the link Apply made; anything else there is not ours
+        if link.is_symlink() and link.readlink() == Path(
+            os.path.relpath(folder, link.parent)
+        ):
+            link.unlink()
+    return dropped
 
 
 def link_for_claude(home: Path, name: str) -> bool:
@@ -154,6 +196,46 @@ def link_for_claude(home: Path, name: str) -> bool:
     link.parent.mkdir(parents=True, exist_ok=True)
     link.symlink_to(target, target_is_directory=True)
     return True
+
+
+def _shown(path: Path, home: Path) -> str:
+    return f"~/{path.relative_to(home)}" if path.is_relative_to(home) else str(path)
+
+
+def _text(path: Path) -> str:
+    data = path.read_bytes()
+    try:
+        return data.decode()
+    except UnicodeDecodeError:
+        return f"binary file sha256:{hashlib.sha256(data).hexdigest()}\n"
+
+
+def snapshot(home: Path, apm_home: Path, names: Iterable[str]) -> dict[str, str]:
+    """The lock and every file of these skills in ~/.agents/skills, by displayed path, to diff across an update."""
+    files = [apm_home / LOCK_FILE] + [
+        f
+        for name in names
+        if (folder := home / AGENT_SKILLS / name).is_dir()
+        for f in folder.rglob("*")
+        if f.is_file()
+    ]
+    return {_shown(f, home): _text(f) for f in files if f.is_file()}
+
+
+def diff(before: Mapping[str, str], after: Mapping[str, str]) -> str:
+    """A unified diff per changed file; a file that appears or goes diffs against nothing."""
+    return "".join(
+        "".join(
+            difflib.unified_diff(
+                before.get(path, "").splitlines(keepends=True),
+                after.get(path, "").splitlines(keepends=True),
+                path if path in before else "/dev/null",
+                path if path in after else "/dev/null",
+            )
+        )
+        for path in sorted(before.keys() | after.keys())
+        if before.get(path) != after.get(path)
+    )
 
 
 def skills_in_audit(output: str) -> list[str]:
@@ -205,10 +287,10 @@ def off_on_their_own(skills: Iterable[Skill]) -> list[str]:
     return sorted(s.name for s in skills if s.level is Level.OFF)
 
 
-def write_claude_levels(home: Path, skills: Iterable[Skill]) -> Rendering:
+def write_claude_levels(skills: Iterable[Skill]) -> Rendering:
     """Writes the merge source that sets Claude Code's `skillOverrides` from the declared levels."""
     rendering = render_levels(CLAUDE, skills)
-    path = home / CLAUDE_LEVELS
+    path = claude_levels()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"skillOverrides": rendering.values}, indent=4) + "\n")
     return rendering
