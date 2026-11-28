@@ -11,8 +11,9 @@ merge = true
 """
 RENDERED_ENTRY = """
 [dotfiles."~/.claude/settings.json/skills"]
-source = "~/.local/state/dotfiles/claude/settings.json"
+source = "src/merge/.claude/settings.skills.json.tera"
 merge = true
+template = "tera"
 """
 
 

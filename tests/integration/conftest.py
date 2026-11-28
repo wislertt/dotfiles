@@ -42,13 +42,17 @@ class Machine:
         self.home = root / "home"
         self.home.mkdir()
 
-    def apply(self, *flags: str) -> subprocess.CompletedProcess[str]:
+    def apply(
+        self, *flags: str, state_home: Path | None = None
+    ) -> subprocess.CompletedProcess[str]:
         env = {
-            **os.environ,
+            **{k: v for k, v in os.environ.items() if k != "XDG_STATE_HOME"},
             "HOME": str(self.home),
             "MISE_TRUSTED_CONFIG_PATHS": str(self.repo),
             "MISE_DATA_DIR": str(Path(os.environ["HOME"]) / ".local/share/mise"),
         }
+        if state_home:
+            env["XDG_STATE_HOME"] = str(state_home)
         return subprocess.run(
             [MISE, *flags, "dotfiles", "apply"],
             cwd=self.repo,

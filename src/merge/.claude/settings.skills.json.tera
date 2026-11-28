@@ -1,0 +1,5 @@
+{# bake apply renders the levels into the state dir; until it has, this merges nothing #}
+{%- set state = get_env(name="XDG_STATE_HOME", default="") -%}
+{%- if not state %}{% set state = get_env(name="HOME") ~ "/.local/state" %}{% endif -%}
+{%- set levels = state ~ "/dotfiles/claude/settings.json" -%}
+{%- if levels is file %}{{ read_file(path=levels) }}{% else %}{}{% endif %}
