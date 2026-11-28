@@ -225,8 +225,8 @@ class GlobalSkillsMixin(BaseSpace):
         for name in names:
             if not (home / skills.AGENT_SKILLS / name).is_dir():
                 failures.append(f"skill {name} is missing from ~/{skills.AGENT_SKILLS}")
-            elif not (home / skills.CLAUDE_SKILLS / name).exists():
-                failures.append(f"~/{skills.CLAUDE_SKILLS / name} does not resolve")
+            elif failure := skills.claude_link_failure(home, name):
+                failures.append(failure)
         if names:
             failures += self._global_skills_audit_failures()
         return failures

@@ -220,6 +220,20 @@ def link_for_claude(home: Path, name: str) -> bool:
     return True
 
 
+def claude_link_failure(home: Path, name: str) -> str | None:
+    """Why ~/.claude/skills/<name> is not a link that resolves to the installed skill, if it is not."""
+    link = home / CLAUDE_SKILLS / name
+    if not link.exists():
+        return f"~/{CLAUDE_SKILLS / name} does not resolve"
+    # a real folder there is a second copy agents read instead of the installed one
+    if (
+        not link.is_symlink()
+        or link.resolve() != (home / AGENT_SKILLS / name).resolve()
+    ):
+        return f"~/{CLAUDE_SKILLS / name} is not a link to ~/{AGENT_SKILLS / name}"
+    return None
+
+
 def own_folder(skill: Skill, companion: str) -> PurePosixPath | None:
     """An Own skill's folder within the private companion (`src/skills/<name>`); None for any other skill."""
     if not isinstance(skill.source, str):
