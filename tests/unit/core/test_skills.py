@@ -36,6 +36,23 @@ def test_a_skill_without_a_pin_or_owner_is_rejected(source: str | GitSkill) -> N
         Skill(source)
 
 
+@pytest.mark.parametrize(
+    ("source", "package"),
+    [
+        ("mattpocock/skills#^1.3.0", True),
+        ("mattpocock/skills/skills/productivity/grilling#^1.3.0", False),
+        (
+            GitSkill(git="https://git.example/o/r.git", path="skills/tidy", ref="v2"),
+            False,
+        ),
+    ],
+)
+def test_a_repo_without_a_path_is_a_package(
+    source: str | GitSkill, package: bool
+) -> None:
+    assert Skill(source).is_package is package
+
+
 def test_a_tool_skill_is_declared_by_name_and_owner_without_a_source() -> None:
     orca = ToolSkill("orca-cli", owner="Orca")
     assert (orca.name, orca.owner) == ("orca-cli", "Orca")
@@ -98,6 +115,10 @@ def _lock(*deps: dict[str, Any]) -> dict[str, Any]:
             _lock({**LOCKED_RANGE, "resolved_ref": "v1.3.1", "constraint": None}),
         ),
         (_manifest(), _lock()),
+        (
+            _manifest("mattpocock/skills#^1.3.0"),
+            _lock({**LOCKED_RANGE, "virtual_path": None}),
+        ),
     ],
 )
 def test_a_lock_matches_the_manifest_it_was_made_from(

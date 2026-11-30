@@ -102,16 +102,24 @@ class GlobalSkillsMixin(MachineMixin):
         self._remove_dropped_global_skills(apm_home)
 
     def _global_skills_snapshot(self, apm_home: Path) -> dict[str, str]:
-        names = {s.name for s in self._get_global_skills()} | skills.deployed_skills(
-            apm_home / skills.LOCK_FILE
+        return skills.snapshot(
+            Path.home(), apm_home, self._installed_skill_names(apm_home)
         )
-        return skills.snapshot(Path.home(), apm_home, names)
+
+    def _installed_skill_names(self, apm_home: Path) -> set[str]:
+        """Each declared skill by name, and every skill the lock deploys (a package's are named only there)."""
+        return {
+            s.name for s in self._get_global_skills() if not s.is_package
+        } | skills.deployed_skills(apm_home / skills.LOCK_FILE)
 
     def _lint_global_skills(self) -> None:
         if (private := self._private_apm_home()) and (
             drift := skills.drift(private, self._get_global_skills())
         ):
-            raise SystemExit(f"{drift}; run `bake setup-dev`")
+            console.error(
+                f"{drift}; run `bake setup-dev`", markup=False, highlight=False
+            )
+            raise SystemExit(1)
 
     def _link_global_skills(self) -> None:
         if self.ctx.dry_run:
@@ -124,7 +132,7 @@ class GlobalSkillsMixin(MachineMixin):
                     f"Not linking Own skill {skill.name}: ~/{skills.AGENT_SKILLS / skill.name} is something else"
                 )
         names = sorted(
-            {s.name for s in self._get_global_skills()} | {s.name for s in own}
+            self._installed_skill_names(self._apm_home()) | {s.name for s in own}
         )
         for name in names:
             if not skills.link_for_claude(home, name):
@@ -135,11 +143,9 @@ class GlobalSkillsMixin(MachineMixin):
 
     def _declared_skill_names(self) -> set[str]:
         """Skills in the bakebook or deployed by the lock."""
-        return (
-            {s.name for s in self._get_global_skills()}
-            | {s.name for s in self._get_own_skills()}
-            | skills.deployed_skills(self._apm_home() / skills.LOCK_FILE)
-        )
+        return self._installed_skill_names(self._apm_home()) | {
+            s.name for s in self._get_own_skills()
+        }
 
     def _remove_orphan_skill_links(self) -> None:
         """Removes the links of undeclared skills that Tidy would, so a skill dropped from the bakebook leaves no link behind."""
@@ -175,23 +181,29 @@ class GlobalSkillsMixin(MachineMixin):
             for s in self._get_own_skills()
             if not (self._own_folder(s.name) / "SKILL.md").is_file()
         ):
-            raise SystemExit(
-                f"Own skill with no private/{skills.OWN_SKILLS}/<name>/SKILL.md: {', '.join(missing)}"
+            console.error(
+                f"Own skill with no private/{skills.OWN_SKILLS}/<name>/SKILL.md: {', '.join(missing)}",
+                markup=False,
+                highlight=False,
             )
+            raise SystemExit(1)
 
     def _lint_skills_declared_once(self) -> None:
         counts = Counter(
             s.name
             for s in (
-                *self._get_global_skills(),
+                *(s for s in self._get_global_skills() if not s.is_package),
                 *self._get_tool_skills(),
                 *self._get_own_skills(),
             )
         )
         if twice := sorted(name for name, n in counts.items() if n > 1):
-            raise SystemExit(
-                f"Declared more than once (with a source, as a Tool skill or as an Own skill): {', '.join(twice)}"
+            console.error(
+                f"Declared more than once (with a source, as a Tool skill or as an Own skill): {', '.join(twice)}",
+                markup=False,
+                highlight=False,
             )
+            raise SystemExit(1)
 
     def _skill_strays(self, kept: set[str]) -> list[tidy_core.Stray]:
         # apm can't see Strays at user scope, so the folders are compared here
@@ -207,13 +219,13 @@ class GlobalSkillsMixin(MachineMixin):
         """What an agent won't find, by skill name only; reads, never writes."""
         home = Path.home()
         failures: list[str] = []
-        installed = {s.name for s in self._get_global_skills()}
+        installed = self._installed_skill_names(self._apm_home())
         for name in sorted(installed | {s.name for s in self._get_own_skills()}):
             if not (home / skills.AGENT_SKILLS / name).is_dir():
                 failures.append(f"skill {name} is missing from ~/{skills.AGENT_SKILLS}")
             elif failure := skills.claude_link_failure(home, name):
                 failures.append(failure)
-        if installed:
+        if self._get_global_skills():
             failures += self._global_skills_audit_failures()
         return failures
 

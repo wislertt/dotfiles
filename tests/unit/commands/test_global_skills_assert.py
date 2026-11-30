@@ -209,3 +209,24 @@ def test_a_machine_without_the_tool_passes_with_its_tool_skills_declared(
     orca = ToolSkill("orca-cli", owner="Orca")
     with patch.object(bakefile.MyBakebook, "_get_tool_skills", return_value={orca}):
         bakebook._apply()
+
+
+def test_a_package_is_checked_by_each_skill_its_lock_deploys(
+    bakebook: bakefile.MyBakebook, home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (_apm_home(home) / "apm.lock.yaml").write_text(
+        "dependencies:\n"
+        "- repo_url: mattpocock/skills\n"
+        "  deployed_files:\n"
+        "  - .agents/skills/grilling\n"
+        "  - .agents/skills/teach\n"
+    )
+    with patch.object(
+        bakefile.MyBakebook,
+        "_get_global_skills",
+        return_value={Skill("mattpocock/skills#^1.3.0")},
+    ):
+        _apply_fails(bakebook)
+    err = capsys.readouterr().err
+    assert "skill teach is missing from ~/.agents/skills" in err
+    assert "skill skills" not in err

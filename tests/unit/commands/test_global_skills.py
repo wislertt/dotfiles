@@ -1,6 +1,7 @@
 import json
 import tomllib
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager
 from pathlib import Path
 from unittest.mock import patch
 
@@ -126,14 +127,10 @@ def test_bake_never_runs_apm_runtime_setup(
     assert not [c for c, _ in _apm_runs(fake_ctx) if "runtime" in c]
 
 
-def test_the_public_bakebook_declares_an_upstream_skill_with_a_pin(
+def test_the_public_bakebook_declares_mattpococks_whole_package_at_its_newest_release(
     bakebook: bakefile.MyBakebook,
 ) -> None:
-    declared = {s.name: s for s in bakebook._get_global_skills()}
-    assert (
-        declared["grilling"].source
-        == "mattpocock/skills/skills/productivity/grilling#^1.3.0"
-    )
+    assert Skill("mattpocock/skills#>=1.3.0") in bakebook._get_global_skills()
 
 
 def test_apm_is_a_mise_tool_at_latest(bakebook: bakefile.MyBakebook) -> None:
@@ -237,27 +234,33 @@ def test_with_private_lint_passes_when_manifest_and_lock_are_current(
 
 
 def test_with_private_lint_fails_when_the_committed_manifest_is_stale(
-    bakebook: bakefile.MyBakebook, private_apm: Path
+    bakebook: bakefile.MyBakebook,
+    private_apm: Path,
+    failed_with: Callable[[str], AbstractContextManager[None]],
 ) -> None:
     _commit(private_apm, CURRENT[1:], [GRILLING_LOCKED])
-    with pytest.raises(SystemExit, match="apm.yml"):
+    with failed_with("apm.yml"):
         bakebook._lint_global_skills()
 
 
 def test_with_private_lint_fails_when_the_lock_no_longer_matches_the_manifest(
-    bakebook: bakefile.MyBakebook, private_apm: Path
+    bakebook: bakefile.MyBakebook,
+    private_apm: Path,
+    failed_with: Callable[[str], AbstractContextManager[None]],
 ) -> None:
     _commit(private_apm, CURRENT, [GRILLING_LOCKED])
-    with pytest.raises(SystemExit, match="apm.lock.yaml"):
+    with failed_with("apm.lock.yaml"):
         bakebook._lint_global_skills()
 
 
 def test_with_private_lint_fails_when_there_is_no_lock(
-    bakebook: bakefile.MyBakebook, private_apm: Path
+    bakebook: bakefile.MyBakebook,
+    private_apm: Path,
+    failed_with: Callable[[str], AbstractContextManager[None]],
 ) -> None:
     _commit(private_apm, CURRENT, [])
     (private_apm / "apm.lock.yaml").unlink()
-    with pytest.raises(SystemExit, match="apm.lock.yaml"):
+    with failed_with("apm.lock.yaml"):
         bakebook._lint_global_skills()
 
 
@@ -269,7 +272,9 @@ def test_without_private_lint_checks_no_manifest(
 
 
 def test_lint_runs_the_global_skills_check(
-    bakebook: bakefile.MyBakebook, private_apm: Path
+    bakebook: bakefile.MyBakebook,
+    private_apm: Path,
+    failed_with: Callable[[str], AbstractContextManager[None]],
 ) -> None:
     del private_apm
     with (
@@ -278,7 +283,7 @@ def test_lint_runs_the_global_skills_check(
         patch.object(bakefile.MyBakebook, "_assert_global_fnox_empty"),
         patch.object(bakefile.MyBakebook, "_lint_brewfiles"),
         patch.object(bakefile.MyBakebook, "_lint_secret_writers"),
-        pytest.raises(SystemExit, match="apm.yml"),
+        failed_with("apm.yml"),
     ):
         bakebook._lint_fast()
 
@@ -298,8 +303,11 @@ def test_the_private_mixin_adds_its_declarations_to_the_public_ones(
         "        }\n"
     )
     mixin = private_skills.private_or_public_skills_mixin(fake_repo)
-    declared = {s.name for s in mixin._get_global_skills(object.__new__(mixin))}
-    assert {"commit", "grilling"} <= declared
+    declared = mixin._get_global_skills(object.__new__(mixin))
+    assert {
+        Skill("owner/own/src/skills/commit#main"),
+        Skill("mattpocock/skills#>=1.3.0"),
+    } <= declared
 
 
 def test_without_private_the_public_declarations_stand_alone(fake_repo: Path) -> None:
@@ -371,13 +379,15 @@ def test_apply_does_not_link_tool_skills(
 
 
 def test_lint_fails_on_a_tool_skill_also_declared_with_a_source(
-    bakebook: bakefile.MyBakebook, home: Path
+    bakebook: bakefile.MyBakebook,
+    home: Path,
+    failed_with: Callable[[str], AbstractContextManager[None]],
 ) -> None:
     del home
     clash = ToolSkill("grilling", owner="Orca")
     with (
         patch.object(bakefile.MyBakebook, "_get_tool_skills", return_value={clash}),
-        pytest.raises(SystemExit, match="grilling"),
+        failed_with("grilling"),
     ):
         bakebook._lint_skills_declared_once()
 
@@ -510,7 +520,8 @@ def test_setup_leaves_a_dropped_skill_name_that_claude_holds_as_something_else(
 ) -> None:
     _commit(private_apm, CURRENT, [_deployed(TDD_LOCKED, "tdd")])
     bakebook._setup_dotfiles()
-    (home / ".claude/skills/tdd").mkdir(parents=True)
+    (home / ".claude/skills/tdd").unlink()
+    (home / ".claude/skills/tdd").mkdir()
     _commit(private_apm, CURRENT, [_deployed(GRILLING_LOCKED, "grilling")])
     bakebook._setup_dotfiles()
     assert (home / ".claude/skills/tdd").is_dir()
@@ -584,24 +595,29 @@ def test_apply_leaves_something_else_in_place_of_an_own_link(
 
 
 def test_lint_fails_for_an_own_skill_with_no_folder_in_the_checkout(
-    bakebook: bakefile.MyBakebook, home: Path, private_apm: Path
+    bakebook: bakefile.MyBakebook,
+    home: Path,
+    private_apm: Path,
+    failed_with: Callable[[str], AbstractContextManager[None]],
 ) -> None:
     del home, private_apm
     with (
         patch.object(bakefile.MyBakebook, "_get_own_skills", return_value={DRAFTING}),
-        pytest.raises(SystemExit, match="Own skill with no .*: drafting"),
+        failed_with("Own skill with no .*: drafting"),
     ):
         bakebook._lint_own_skills()
 
 
 def test_lint_fails_on_an_own_skill_also_declared_with_a_source(
-    bakebook: bakefile.MyBakebook, home: Path
+    bakebook: bakefile.MyBakebook,
+    home: Path,
+    failed_with: Callable[[str], AbstractContextManager[None]],
 ) -> None:
     del home
     clash = OwnSkill("grilling")
     with (
         patch.object(bakefile.MyBakebook, "_get_own_skills", return_value={clash}),
-        pytest.raises(SystemExit, match="more than once.*grilling"),
+        failed_with("more than once.*grilling"),
     ):
         bakebook._lint_skills_declared_once()
 
@@ -744,3 +760,39 @@ def test_setup_never_moves_a_pin(
     _commit(private_apm, CURRENT, [GRILLING_LOCKED, TIDY_LOCKED])
     bakebook._setup_dotfiles()
     assert [c for c, _ in _apm_runs(fake_ctx) if "update" in c] == []
+
+
+PACKAGE = Skill("mattpocock/skills#^1.3.0")
+PACKAGE_LOCKED = {
+    "repo_url": "mattpocock/skills",
+    "host": "github.com",
+    "resolved_ref": "v1.3.2",
+    "constraint": "^1.3.0",
+    "deployed_files": [
+        ".agents/skills/grilling",
+        ".agents/skills/grilling/SKILL.md",
+        ".agents/skills/tdd",
+        ".agents/skills/tdd/SKILL.md",
+    ],
+}
+
+
+def test_apply_links_each_skill_a_package_deploys_by_its_lock_name(
+    bakebook: bakefile.MyBakebook, private_apm: Path, home: Path
+) -> None:
+    _commit(private_apm, ["mattpocock/skills#^1.3.0"], [PACKAGE_LOCKED])
+    with patch.object(
+        bakefile.MyBakebook, "_get_global_skills", return_value={PACKAGE}
+    ):
+        bakebook._apply()
+    assert _skill_entries(home, ".claude/skills") == ["grilling", "tdd"]
+
+
+def test_two_packages_from_repos_with_the_same_name_are_not_declared_twice(
+    bakebook: bakefile.MyBakebook,
+) -> None:
+    other = Skill("someone/skills#^1.0.0")
+    with patch.object(
+        bakefile.MyBakebook, "_get_global_skills", return_value={PACKAGE, other}
+    ):
+        bakebook._lint_skills_declared_once()

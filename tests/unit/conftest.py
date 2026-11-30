@@ -1,4 +1,6 @@
-from collections.abc import Iterator
+import re
+from collections.abc import Callable, Generator, Iterator
+from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -57,6 +59,23 @@ def plain_console(monkeypatch: pytest.MonkeyPatch) -> None:
     # `bake test` forces colour, and rich's path highlighting splits the text tests match
     for console in (bake_console.out, bake_console.err):
         monkeypatch.setattr(console, "no_color", True)
+
+
+@pytest.fixture
+def failed_with(
+    capsys: pytest.CaptureFixture[str],
+) -> Callable[[str], AbstractContextManager[None]]:
+    """Expects the block to exit 1 after an [ERROR] line matching the pattern."""
+
+    @contextmanager
+    def expect(pattern: str) -> Generator[None]:
+        with pytest.raises(SystemExit) as exc:
+            yield
+        assert exc.value.code == 1
+        err = " ".join(capsys.readouterr().err.split())
+        assert re.search(rf"\[ERROR\] .*{pattern}", err), err
+
+    return expect
 
 
 @pytest.fixture

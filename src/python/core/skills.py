@@ -38,7 +38,7 @@ type Source = str | GitSkill
 
 @dataclass(frozen=True)
 class Skill:
-    """One declared skill: a source with its pin (`owner/repo/path#<pin>` or `GitSkill.ref`)."""
+    """One declared skill or package: a source with its pin (`owner/repo[/path]#<pin>` or `GitSkill.ref`)."""
 
     source: Source
 
@@ -51,6 +51,14 @@ class Skill:
                 )
         elif not self.source.ref:
             raise ValueError(f"skill source {self.source.git!r} needs a ref")
+
+    @property
+    def is_package(self) -> bool:
+        """A whole repo (`owner/repo#<pin>`): it deploys each skill its package lists, named only in the lock."""
+        return (
+            isinstance(self.source, str)
+            and len(PurePosixPath(self.source.partition("#")[0]).parts) == 2
+        )
 
     @property
     def name(self) -> str:

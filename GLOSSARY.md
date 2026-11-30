@@ -79,8 +79,12 @@ A skill written by the owner of these dotfiles. Every Own skill is private: it l
 _Avoid_: Custom skill, local skill
 
 **Upstream skill**:
-A skill written by someone else, installed from its source repo at a pinned version and never edited in place.
+A skill written by someone else, installed from its source repo at a pinned version and never edited in place. A declaration names one skill's folder (`owner/repo/path#<pin>`) or a whole Skill package (`owner/repo#<pin>`).
 _Avoid_: Third-party skill, vendored skill
+
+**Skill package**:
+A source repo declared whole, so it installs every skill its package lists (a Claude Code `plugin.json`, read by apm). Its skills are named only in the lock, and Apply, the Assert and Tidy go by those names.
+_Avoid_: Plugin (a Claude Code plugin is installed by Claude Code, not by apm), skill set
 
 **Global skill**:
 A skill useful in any repo, so it is installed once per machine and every agent sees it everywhere. Only these dotfiles (the public repo and its private companion) declare Global skills; any other repo declares Repo skills.

@@ -1,3 +1,5 @@
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 from pathlib import Path
 
 import pytest
@@ -28,12 +30,14 @@ def test_mise_is_the_one_formula_a_brewfile_may_hold(
     ['brew "jq"', 'brew "mise-en-place"', 'tap "x/y"', 'mas "X", id: 1', "cask zed"],
 )
 def test_a_brewfile_with_anything_but_casks_fails_and_is_named(
-    bakebook: bakefile.MyBakebook, fake_repo: Path, line: str
+    bakebook: bakefile.MyBakebook,
+    fake_repo: Path,
+    line: str,
+    failed_with: Callable[[str], AbstractContextManager[None]],
 ) -> None:
     (fake_repo / "src" / "lib" / "Brewfile").write_text(f'cask "zed"\n{line}\n')
-    with pytest.raises(SystemExit) as exc:
+    with failed_with("Brewfile"):
         bakebook._lint_brewfiles()
-    assert "Brewfile" in str(exc.value)
 
 
 def test_the_private_brewfile_is_linted_too(
@@ -76,15 +80,19 @@ def _private(fake_repo: Path, name: str, text: str) -> None:
 
 
 def test_every_role_brewfile_is_linted_whatever_this_machine_is(
-    bakebook: bakefile.MyBakebook, fake_repo: Path
+    bakebook: bakefile.MyBakebook,
+    fake_repo: Path,
+    failed_with: Callable[[str], AbstractContextManager[None]],
 ) -> None:
     _private(fake_repo, "Brewfile.work", 'cask "zoom"\nbrew "jq"\n')
-    with pytest.raises(SystemExit, match="Brewfile.work:2"):
+    with failed_with("Brewfile.work:2"):
         bakebook._lint_brewfiles()
 
 
 def test_a_role_in_the_machine_list_needs_a_role_file(
-    bakebook: bakefile.MyBakebook, fake_repo: Path
+    bakebook: bakefile.MyBakebook,
+    fake_repo: Path,
+    failed_with: Callable[[str], AbstractContextManager[None]],
 ) -> None:
     _private(fake_repo, "Brewfile.work", 'cask "zoom"\n')
     _private(
@@ -92,7 +100,7 @@ def test_a_role_in_the_machine_list_needs_a_role_file(
         "machines.toml",
         '"A" = { name = "a", roles = ["work"] }\n"B" = { name = "b", roles = ["wrok"] }\n',
     )
-    with pytest.raises(SystemExit, match="wrok"):
+    with failed_with("wrok"):
         bakebook._lint_brewfiles()
 
 

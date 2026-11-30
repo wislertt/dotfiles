@@ -1,6 +1,7 @@
 import shutil
 from pathlib import Path
 
+from bake import console
 from bakelib.space import PythonSpace
 
 from src.python.core import brewfiles, dotfile_entries, machines, repo, shell_files
@@ -27,15 +28,21 @@ class LintMixin(PythonSpace):
 
     def _lint_brewfiles(self) -> None:
         if unknown := machines.unknown_roles(repo.ROOT):
-            raise SystemExit(
-                f"machines.toml: no Brewfile.<role> or keep.<role>.toml for {', '.join(unknown)}"
+            console.error(
+                f"machines.toml: no Brewfile.<role> or keep.<role>.toml for {', '.join(unknown)}",
+                markup=False,
+                highlight=False,
             )
+            raise SystemExit(1)
         for brewfile in brewfiles.every_path(repo.ROOT):
             for number, line in enumerate(brewfile.read_text().splitlines(), 1):
                 if not brewfiles.line_allowed(line):
-                    raise SystemExit(
-                        f'{brewfile.name}:{number}: only `cask "name"` lines (and `brew "mise"`) allowed'
+                    console.error(
+                        f'{brewfile.name}:{number}: only `cask "name"` lines (and `brew "mise"`) allowed',
+                        markup=False,
+                        highlight=False,
                     )
+                    raise SystemExit(1)
             if shutil.which("brew"):
                 self.ctx.run(
                     ["brew", "bundle", "list", "--file", str(brewfile), "--cask"]
@@ -44,9 +51,12 @@ class LintMixin(PythonSpace):
     def _lint_secret_writers(self) -> None:
         # A secret reaches a program at start, never through a file Apply writes
         if found := dotfile_entries.secret_writers(repo.ROOT):
-            raise SystemExit(
-                f"[dotfiles] entries that write a secret: {', '.join(found)}"
+            console.error(
+                f"[dotfiles] entries that write a secret: {', '.join(found)}",
+                markup=False,
+                highlight=False,
             )
+            raise SystemExit(1)
 
     def _assert_global_fnox_empty(self) -> None:
         # Secrets come only from `bake secret get`; the global fnox config must stay unused
@@ -57,7 +67,12 @@ class LintMixin(PythonSpace):
         secrets = self._fnox_out("list", "-c", str(path))
         providers = self._fnox_out("provider", "list", "-c", str(path))
         if providers or not secrets.startswith("No secrets defined"):
-            raise SystemExit(f"Global fnox config is not empty: {path}. Clear it.")
+            console.error(
+                f"Global fnox config is not empty: {path}. Clear it.",
+                markup=False,
+                highlight=False,
+            )
+            raise SystemExit(1)
 
     def _fnox_out(self, *args: str) -> str:
         cmd = ["fnox", "--no-color", "--no-daemon", *args]
