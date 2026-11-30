@@ -1,5 +1,8 @@
+from pathlib import Path
+from typing import Annotated
 from unittest.mock import patch
 
+import typer
 from bake import command, console
 from bakelib.refreshable_cache.fnox import run_fnox
 from bakelib.space import FnoxSpace
@@ -7,32 +10,63 @@ from bakelib.space import fnox as fnox_space
 
 from src.python.commands.global_skills import GlobalSkillsMixin
 from src.python.commands.secrets import SECRET_KEYS
-from src.python.core import repo
+from src.python.core import claude_permissions, repo
 
 
 class ApplyMixin(GlobalSkillsMixin, FnoxSpace[str | None]):
     @command()
-    def apply(self) -> None:
-        """Link dotfiles into ~ with mise (never overwrites a regular file), then assert use-time needs"""
-        self._apply()
+    def apply(
+        self,
+        force: Annotated[
+            bool,
+            typer.Option(
+                help="Let the dotfiles win: overwrite conflicting files and reset Claude Code's permission lists to ours"
+            ),
+        ] = False,
+    ) -> None:
+        """Link dotfiles into ~ with mise (never overwrites a regular file unless --force), then assert use-time needs"""
+        self._apply(force=force)
 
-    def _apply(self) -> None:
-        # before mise: its skills merge reads the rendered levels
+    def _apply(self, force: bool = False) -> None:
+        # before mise: its skills and permissions merges read what these render
         self._render_skill_levels()
-        self._run_mise_dotfiles_apply()
+        self._render_claude_permissions(force=force)
+        self._run_mise_dotfiles_apply(force=force)
         self._link_global_skills()
         self._assert_dotfiles_readiness()
 
-    def _run_mise_dotfiles_apply(self) -> None:
-        # No --force and no --yes: a conflicting regular file makes mise exit non-zero
-        cmd = ["mise", "dotfiles", "apply"]
+    def _render_claude_permissions(self, force: bool) -> None:
+        if self.ctx.dry_run:
+            return
+        source = (
+            repo.ROOT
+            / "private"
+            / "src"
+            / "merge"
+            / ".claude"
+            / "settings.permissions.json"
+        )
+        try:
+            claude_permissions.render(
+                source,
+                Path.home() / ".claude" / "settings.json",
+                claude_permissions.rendered(),
+                force=force,
+            )
+        except ValueError as e:
+            console.error(f"{e}; fix or remove it, then rerun `bake apply`")
+            raise SystemExit(1) from e
+
+    def _run_mise_dotfiles_apply(self, force: bool = False) -> None:
+        # Without --force a conflicting regular file makes mise exit non-zero; with it, bake can't answer mise's prompt
+        cmd = ["mise", "dotfiles", "apply", *(["--force", "--yes"] if force else [])]
         if (repo.ROOT / "private" / "src").is_dir():
             cmd[1:1] = ["-E", "private"]
         if self.ctx.run(cmd, check=False).returncode != 0:
             console.error(
                 "Apply failed. If the output above names files that already exist and are not managed, "
                 "move or delete each one, then rerun `bake apply`. "
-                "To overwrite on purpose, run `mise dotfiles apply --force` yourself (not via bake)."
+                "To overwrite on purpose, run `bake apply --force`."
             )
             raise SystemExit(1)
 

@@ -1,0 +1,5 @@
+{# bake apply combines our permissions with Claude Code's into the state dir; until it has, this merges nothing #}
+{%- set state = get_env(name="XDG_STATE_HOME", default="") -%}
+{%- if not state %}{% set state = get_env(name="HOME") ~ "/.local/state" %}{% endif -%}
+{%- set rendered = state ~ "/dotfiles/claude/permissions.json" -%}
+{%- if rendered is file %}{{ read_file(path=rendered) }}{% else %}{}{% endif %}
