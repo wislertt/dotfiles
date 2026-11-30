@@ -65,7 +65,7 @@ def plain_console(monkeypatch: pytest.MonkeyPatch) -> None:
 def failed_with(
     capsys: pytest.CaptureFixture[str],
 ) -> Callable[[str], AbstractContextManager[None]]:
-    """Expects the block to exit 1 after an [ERROR] line matching the pattern."""
+    """Expects the block to exit 1 after an error line ([ERROR], or ::error:: on GitHub Actions) matching the pattern."""
 
     @contextmanager
     def expect(pattern: str) -> Generator[None]:
@@ -73,7 +73,7 @@ def failed_with(
             yield
         assert exc.value.code == 1
         err = " ".join(capsys.readouterr().err.split())
-        assert re.search(rf"\[ERROR\] .*{pattern}", err), err
+        assert re.search(rf"(\[ERROR\] |::error::).*{pattern}", err), err
 
     return expect
 
