@@ -2,14 +2,12 @@
 
 import difflib
 import hashlib
-import json
 import os
 import re
 import shutil
 from collections import Counter
 from collections.abc import Iterable, Mapping
-from dataclasses import asdict, dataclass, field
-from enum import StrEnum
+from dataclasses import asdict, dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import urlsplit
@@ -26,12 +24,6 @@ OWN_SKILLS = PurePosixPath("src/skills")
 _AUDITED_SKILL = re.compile(rf"{re.escape(str(AGENT_SKILLS))}/([^/\s]+)")
 
 
-class Level(StrEnum):
-    SHOWN = "shown"
-    USER_ONLY = "user-only"
-    OFF = "off"
-
-
 @dataclass(frozen=True)
 class GitSkill:
     """A skill on a non-GitHub host: the shorthand would send it to github.com."""
@@ -46,12 +38,9 @@ type Source = str | GitSkill
 
 @dataclass(frozen=True)
 class Skill:
-    """One declared skill: a source with its pin (`owner/repo/path#<pin>` or `GitSkill.ref`) and a level."""
+    """One declared skill: a source with its pin (`owner/repo/path#<pin>` or `GitSkill.ref`)."""
 
     source: Source
-    level: Level
-    # skills this package brings that can't be left out of it; the only place Off belongs
-    off_inside: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if isinstance(self.source, str):
@@ -75,12 +64,10 @@ class Skill:
 
 @dataclass(frozen=True)
 class ToolSkill:
-    """A skill another tool installs and updates (Orca's): declared by name and owner, only its level is ours."""
+    """A skill another tool installs and updates (Orca's): declared by name and owner so Setup and Tidy leave it to the tool."""
 
     name: str
     owner: str
-    level: Level
-    off_inside: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.name or not self.owner:
@@ -92,15 +79,10 @@ class OwnSkill:
     """An Own skill used as a Global skill: Apply links it from the private checkout's `src/skills/<name>`, never installed."""
 
     name: str
-    level: Level
-    off_inside: tuple[str, ...] = field(default=(), init=False)
 
     def __post_init__(self) -> None:
         if not self.name or "/" in self.name:
             raise ValueError(f"own skill {self.name!r} needs a folder name")
-
-
-type Declared = Skill | ToolSkill | OwnSkill
 
 
 def _sort_key(entry: str | dict[str, str]) -> str:
@@ -199,11 +181,6 @@ def _state_dir() -> Path:
 
 def disposable_apm_home() -> Path:
     return _state_dir() / "apm"
-
-
-def claude_levels() -> Path:
-    """The rendered levels; src/merge/.claude/settings.skills.json.tera reads them from here."""
-    return _state_dir() / "claude" / "settings.json"
 
 
 def deployed_record() -> Path:
@@ -337,60 +314,3 @@ def diff(before: Mapping[str, str], after: Mapping[str, str]) -> str:
 def skills_in_audit(output: str) -> list[str]:
     """The skill folders an installer audit report names, sorted, each once."""
     return sorted(set(_AUDITED_SKILL.findall(output)))
-
-
-@dataclass(frozen=True)
-class Harness:
-    """An agent harness, with the value of its own setting for each level it can express from outside a skill."""
-
-    name: str
-    values: Mapping[Level, str]
-
-
-CLAUDE = Harness(
-    "Claude Code",
-    {Level.SHOWN: "on", Level.USER_ONLY: "user-invocable-only", Level.OFF: "off"},
-)
-
-
-@dataclass(frozen=True)
-class Rendering:
-    values: dict[str, str]
-    downgraded: list[str]
-
-
-def render_levels(harness: Harness, skills: Iterable[Declared]) -> Rendering:
-    """Each skill's level as the harness's value; a level it can't express falls back to Shown and is reported."""
-    levels = {
-        name: level
-        for skill in skills
-        for name, level in [
-            (skill.name, skill.level),
-            *((inner, Level.OFF) for inner in skill.off_inside),
-        ]
-    }
-    values: dict[str, str] = {}
-    downgraded: list[str] = []
-    for name, level in sorted(levels.items()):
-        if level not in harness.values:
-            downgraded.append(name)
-        values[name] = harness.values.get(level, harness.values[Level.SHOWN])
-    return Rendering(values, downgraded)
-
-
-def downgraded_warning(harness: Harness, name: str) -> str:
-    return f"Skill {name} is Shown in {harness.name}: it can't express its level"
-
-
-def off_on_their_own(skills: Iterable[Skill | OwnSkill]) -> list[str]:
-    """Skills declared Off outside a package: a skill unwanted everywhere is simply not declared."""
-    return sorted(s.name for s in skills if s.level is Level.OFF)
-
-
-def write_claude_levels(skills: Iterable[Declared]) -> Rendering:
-    """Writes the merge source that sets Claude Code's `skillOverrides` from the declared levels."""
-    rendering = render_levels(CLAUDE, skills)
-    path = claude_levels()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"skillOverrides": rendering.values}, indent=4) + "\n")
-    return rendering

@@ -1,5 +1,4 @@
 import hashlib
-import json
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -11,15 +10,14 @@ import yaml
 from bakelib import BaseSpace
 
 from src.python.commands.poc.repo_skills import RepoSkillsMixin
-from src.python.core.skills import GitSkill, Level, Skill
+from src.python.core.skills import GitSkill, Skill
 from tests.unit.conftest import FakeCtx
 
-GRILLING = Skill("mattpocock/skills/skills/productivity/grilling#^1.3.0", Level.SHOWN)
+GRILLING = Skill("mattpocock/skills/skills/productivity/grilling#^1.3.0")
 ON_GITLAB = Skill(
     GitSkill(
         git="https://gitlab.example/team/skills.git", path="skills/tidy", ref="^2.0.0"
     ),
-    Level.USER_ONLY,
 )
 
 
@@ -120,19 +118,6 @@ def test_sync_leaves_a_real_claude_skills_folder_alone_and_check_fails(
         book.repo_skills_sync()
     assert not (root / ".claude" / "skills").is_symlink()
     assert (root / ".claude" / "skills" / "mine").is_dir()
-
-
-def test_sync_renders_each_level_into_the_committed_claude_settings(
-    book: RepoBook, root: Path
-) -> None:
-    settings = root / ".claude" / "settings.json"
-    settings.parent.mkdir()
-    settings.write_text('{"permissions": {"allow": ["Bash(ls)"]}}')
-    book.repo_skills_sync()
-    assert json.loads(settings.read_text()) == {
-        "permissions": {"allow": ["Bash(ls)"]},
-        "skillOverrides": {"grilling": "on", "tidy": "user-invocable-only"},
-    }
 
 
 AUDIT = ["apm", "audit", "--ci", "--policy", "apm-policy.yml"]
@@ -244,21 +229,6 @@ def test_check_fails_when_the_audit_finds_drift(
     assert _apm(fake_ctx) == [AUDIT]
 
 
-def test_check_fails_when_a_level_changed_in_the_bakebook(
-    book: RepoBook, fake_ctx: FakeCtx, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    book.repo_skills_sync()
-    fake_ctx.commands.clear()
-    monkeypatch.setattr(
-        sys.modules[__name__],
-        "DECLARED",
-        {Skill(GRILLING.source, Level.USER_ONLY), ON_GITLAB},
-    )
-    with pytest.raises(typer.Exit):
-        book.repo_skills_check()
-    assert _apm(fake_ctx) == []
-
-
 def test_check_fails_without_the_stray_policy(
     book: RepoBook, fake_ctx: FakeCtx, root: Path
 ) -> None:
@@ -274,14 +244,12 @@ def test_check_passes_on_a_synced_repo_after_the_formatter_reindents_it(
     book.repo_skills_sync()
     policy = root / "apm-policy.yml"
     policy.write_text(policy.read_text().replace("- ", "    - "))
-    settings = root / ".claude" / "settings.json"
-    settings.write_text(json.dumps(json.loads(settings.read_text()), indent=2))
     fake_ctx.commands.clear()
     book.repo_skills_check()
     assert _apm(fake_ctx) == [AUDIT]
 
 
-SKILL_PATHS = ["apm.yml", "apm.lock.yaml", ".agents/skills", ".claude/settings.json"]
+SKILL_PATHS = ["apm.yml", "apm.lock.yaml", ".agents/skills"]
 
 
 def test_update_moves_the_pins_then_prints_the_files_to_review(
@@ -367,7 +335,7 @@ def test_sync_under_dry_run_writes_nothing(
     assert ["apm", "install"] in _apm(fake_ctx)
 
 
-OWN = Skill("owner/own/src/skills/drafting#main", Level.SHOWN)
+OWN = Skill("owner/own/src/skills/drafting#main")
 
 
 @pytest.mark.parametrize("step", ["repo_skills_sync", "repo_skills_check"])

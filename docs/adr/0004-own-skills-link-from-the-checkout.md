@@ -1,6 +1,6 @@
 # Own skills link from the checkout
 
-A Global Own skill is declared by name and level (`OwnSkill`), never installed. Apply links `~/.agents/skills/<name>` to `private/src/skills/<name>` in the checkout, then links it for Claude Code like any other skill. The installer's manifest and lock hold only skills from a source, so an Own skill has no pin of its own: the submodule commit pins it, as it pins every other private dotfile.
+A Global Own skill is declared by name (`OwnSkill`), never installed. Apply links `~/.agents/skills/<name>` to `private/src/skills/<name>` in the checkout, then links it for Claude Code like any other skill. The installer's manifest and lock hold only skills from a source, so an Own skill has no pin of its own: the submodule commit pins it, as it pins every other private dotfile.
 
 This replaces trial skills, which linked an Own skill from the checkout only until it was promoted to install from the companion's `main`. Promotion put every later edit back behind a commit, a push and an Update, and the trial state needed a flag, a lint warning, a Stray kind and a promote step. A dotfiles repo edits its files in place; its skills should work the same way.
 

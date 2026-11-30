@@ -13,7 +13,6 @@ class LintMixin(PythonSpace):
         self._assert_global_fnox_empty()
         self._lint_brewfiles()
         self._lint_secret_writers()
-        self._lint_skill_overrides()
 
     def _lint_shell(self) -> None:
         # Same file types as the pre-commit shellcheck hook; ShellCheck cannot parse zsh, so `zsh -n`
@@ -47,13 +46,6 @@ class LintMixin(PythonSpace):
         if found := dotfile_entries.secret_writers(repo.ROOT):
             raise SystemExit(
                 f"[dotfiles] entries that write a secret: {', '.join(found)}"
-            )
-
-    def _lint_skill_overrides(self) -> None:
-        # the declared levels are the only place a skill's visibility is set
-        if found := dotfile_entries.hand_written_skill_overrides(repo.ROOT):
-            raise SystemExit(
-                f"merge sources that set skillOverrides: {', '.join(found)}"
             )
 
     def _assert_global_fnox_empty(self) -> None:

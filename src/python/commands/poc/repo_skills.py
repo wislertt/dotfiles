@@ -1,4 +1,3 @@
-import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -18,7 +17,6 @@ REVIEW_PATHS = (
     skills.MANIFEST_FILE,
     skills.LOCK_FILE,
     str(skills.AGENT_SKILLS),
-    str(repo_skills.CLAUDE_SETTINGS),
 )
 
 
@@ -106,20 +104,6 @@ class RepoSkillsMixin(BaseSpace):
         )
         return committed, declared
 
-    def _repo_claude_settings(self, root: Path) -> tuple[dict[str, Any], list[str]]:
-        path = root / repo_skills.CLAUDE_SETTINGS
-        existing = json.loads(path.read_text()) if path.is_file() else {}
-        return repo_skills.claude_settings(existing, self._get_repo_skills())
-
-    def _render_repo_skill_levels(self, root: Path) -> None:
-        path = root / repo_skills.CLAUDE_SETTINGS
-        settings, downgraded = self._repo_claude_settings(root)
-        if settings or path.is_file():
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(settings, indent=4) + "\n")
-        for name in downgraded:
-            console.warning(skills.downgraded_warning(skills.CLAUDE, name))
-
     def _refuse_repo_skills(self) -> None:
         if found := repo_skills.refusals(
             self._get_repo_skills(),
@@ -180,7 +164,6 @@ class RepoSkillsMixin(BaseSpace):
             console.warning(
                 f"Not linking {skills.CLAUDE_SKILLS}: something else is there"
             )
-        self._render_repo_skill_levels(root)
 
     def _repo_skills_drift(self, root: Path) -> list[str]:
         """What sync would rewrite: each file the bakebook generates that differs from it."""
@@ -200,14 +183,6 @@ class RepoSkillsMixin(BaseSpace):
         if not link.is_symlink() or link.readlink() != repo_skills.CLAUDE_LINK:
             drift.append(
                 f"{skills.CLAUDE_SKILLS} is not a link to {skills.AGENT_SKILLS}"
-            )
-        path = root / repo_skills.CLAUDE_SETTINGS
-        settings, _ = self._repo_claude_settings(root)
-        if settings.get("skillOverrides") != (
-            json.loads(path.read_text()) if path.is_file() else {}
-        ).get("skillOverrides"):
-            drift.append(
-                f"{repo_skills.CLAUDE_SETTINGS} skillOverrides differ from the declared levels"
             )
         return drift
 

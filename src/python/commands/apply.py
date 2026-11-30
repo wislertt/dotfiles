@@ -28,8 +28,7 @@ class ApplyMixin(GlobalSkillsMixin, FnoxSpace[str | None]):
         self._apply(force=force)
 
     def _apply(self, force: bool = False) -> None:
-        # before mise: its skills and permissions merges read what these render
-        self._render_skill_levels()
+        # before mise: its permissions merge reads what this renders
         self._render_claude_permissions(force=force)
         self._run_mise_dotfiles_apply(force=force)
         self._link_global_skills()

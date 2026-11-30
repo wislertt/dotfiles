@@ -11,15 +11,14 @@ from src.python import bakefile
 from src.python.commands import global_skills, machine, private_skills
 from src.python.commands.public_skills import PublicSkillsMixin
 from src.python.core import repo, signing, skills
-from src.python.core.skills import GitSkill, Level, OwnSkill, Skill, ToolSkill
+from src.python.core.skills import GitSkill, OwnSkill, Skill, ToolSkill
 from tests.unit.conftest import FakeCtx
 
-GRILLING = Skill("mattpocock/skills/skills/productivity/grilling#^1.3.0", Level.SHOWN)
+GRILLING = Skill("mattpocock/skills/skills/productivity/grilling#^1.3.0")
 ON_GITLAB = Skill(
     GitSkill(
         git="https://gitlab.example/team/skills.git", path="skills/tidy", ref="^2.0.0"
     ),
-    Level.USER_ONLY,
 )
 
 
@@ -127,7 +126,7 @@ def test_bake_never_runs_apm_runtime_setup(
     assert not [c for c, _ in _apm_runs(fake_ctx) if "runtime" in c]
 
 
-def test_the_public_bakebook_declares_an_upstream_skill_with_a_pin_and_level(
+def test_the_public_bakebook_declares_an_upstream_skill_with_a_pin(
     bakebook: bakefile.MyBakebook,
 ) -> None:
     declared = {s.name: s for s in bakebook._get_global_skills()}
@@ -135,7 +134,6 @@ def test_the_public_bakebook_declares_an_upstream_skill_with_a_pin_and_level(
         declared["grilling"].source
         == "mattpocock/skills/skills/productivity/grilling#^1.3.0"
     )
-    assert declared["grilling"].level is Level.SHOWN
 
 
 def test_apm_is_a_mise_tool_at_latest(bakebook: bakefile.MyBakebook) -> None:
@@ -292,11 +290,11 @@ def test_the_private_mixin_adds_its_declarations_to_the_public_ones(
     module.parent.mkdir(parents=True)
     module.write_text(
         "from src.python.commands.public_skills import PublicSkillsMixin\n"
-        "from src.python.core.skills import Level, Skill\n\n\n"
+        "from src.python.core.skills import Skill\n\n\n"
         "class PrivateSkillsMixin(PublicSkillsMixin):\n"
         "    def _get_global_skills(self):\n"
         "        return super()._get_global_skills() | {\n"
-        '            Skill("owner/own/src/skills/commit#main", Level.SHOWN)\n'
+        '            Skill("owner/own/src/skills/commit#main")\n'
         "        }\n"
     )
     mixin = private_skills.private_or_public_skills_mixin(fake_repo)
@@ -308,46 +306,16 @@ def test_without_private_the_public_declarations_stand_alone(fake_repo: Path) ->
     assert private_skills.private_or_public_skills_mixin(fake_repo) is PublicSkillsMixin
 
 
-def _rendered(home: Path) -> dict[str, object]:
-    return json.loads((home / ".local/state/dotfiles/claude/settings.json").read_text())
-
-
-def test_apply_renders_every_declared_level_into_skill_overrides(
+def test_apply_leaves_skill_visibility_to_each_skills_header(
     bakebook: bakefile.MyBakebook, home: Path
 ) -> None:
     bakebook._apply()
-    assert _rendered(home) == {
-        "skillOverrides": {"grilling": "on", "tidy": "user-invocable-only"}
-    }
+    assert not (home / ".local/state/dotfiles/claude/settings.json").exists()
 
 
-def test_apply_renders_the_levels_under_the_xdg_state_home(
-    bakebook: bakefile.MyBakebook,
-    home: Path,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    del home
-    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
-    bakebook._apply()
-    rendered = tmp_path / "state/dotfiles/claude/settings.json"
-    assert json.loads(rendered.read_text())["skillOverrides"]["grilling"] == "on"
-
-
-def test_apply_renders_before_mise_merges_the_settings(
-    bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, home: Path
-) -> None:
-    seen: list[bool] = []
-    run = fake_ctx.run
-
-    def record(cmd: list[str], **kwargs: object) -> object:
-        if cmd[:1] == ["mise"]:
-            seen.append((home / ".local/state/dotfiles/claude/settings.json").is_file())
-        return run(cmd, **kwargs)
-
-    with patch.object(fake_ctx, "run", side_effect=record):
-        bakebook._apply()
-    assert seen == [True]
+def test_no_merge_entry_sets_skill_visibility() -> None:
+    entries = tomllib.loads((repo.ROOT / "mise.toml").read_text())["dotfiles"]
+    assert "~/.claude/settings.json/skills" not in entries
 
 
 def test_apply_leaves_every_skill_file_alone(
@@ -362,56 +330,6 @@ def test_apply_leaves_every_skill_file_alone(
     assert (installed / "SKILL.md").read_text() == skill_md
 
 
-def test_mise_merges_the_rendered_levels_as_enforced_keys() -> None:
-    entries = tomllib.loads((repo.ROOT / "mise.toml").read_text())["dotfiles"]
-    assert entries["~/.claude/settings.json/skills"] == {
-        "source": "src/merge/.claude/settings.skills.json.tera",
-        "template": "tera",
-        "merge": True,
-    }
-
-
-DOCUMENTS = Skill(
-    "anthropics/skills/document-skills#^1.0.0", Level.SHOWN, off_inside=("pdf", "docx")
-)
-
-
-def test_lint_fails_on_a_skill_declared_off_on_its_own(
-    bakebook: bakefile.MyBakebook, home: Path
-) -> None:
-    del home
-    off = Skill("mattpocock/skills/skills/misc/unused#^1.0.0", Level.OFF)
-    with (
-        patch.object(
-            bakefile.MyBakebook, "_get_global_skills", return_value={GRILLING, off}
-        ),
-        pytest.raises(SystemExit, match="unused"),
-    ):
-        bakebook._lint_skill_levels()
-
-
-def test_lint_accepts_off_for_a_skill_inside_a_package_that_cannot_be_split(
-    bakebook: bakefile.MyBakebook, home: Path
-) -> None:
-    del home
-    with patch.object(
-        bakefile.MyBakebook, "_get_global_skills", return_value={GRILLING, DOCUMENTS}
-    ):
-        bakebook._lint_skill_levels()
-
-
-def test_apply_renders_off_for_each_skill_inside_a_package(
-    bakebook: bakefile.MyBakebook, home: Path
-) -> None:
-    with patch.object(
-        bakefile.MyBakebook, "_get_global_skills", return_value={DOCUMENTS}
-    ):
-        bakebook._apply()
-    assert _rendered(home) == {
-        "skillOverrides": {"document-skills": "on", "docx": "off", "pdf": "off"}
-    }
-
-
 def test_public_settings_turn_off_synced_and_bundled_skills() -> None:
     entries = tomllib.loads((repo.ROOT / "mise.toml").read_text())["dotfiles"]
     entry = entries["~/.claude/settings.json/public"]
@@ -421,8 +339,8 @@ def test_public_settings_turn_off_synced_and_bundled_skills() -> None:
     assert settings["disableBundledSkills"] is True
 
 
-ORCA_CLI = ToolSkill("orca-cli", owner="Orca", level=Level.SHOWN)
-ORCHESTRATION = ToolSkill("orchestration", owner="Orca", level=Level.USER_ONLY)
+ORCA_CLI = ToolSkill("orca-cli", owner="Orca")
+ORCHESTRATION = ToolSkill("orchestration", owner="Orca")
 
 
 @pytest.fixture
@@ -444,41 +362,24 @@ def test_setup_leaves_tool_skills_out_of_the_manifest(
     assert [c for c, _ in _apm_runs(fake_ctx)] == [["apm", "install", "-g"]]
 
 
-def test_apply_renders_tool_skill_levels_without_linking_them(
+def test_apply_does_not_link_tool_skills(
     bakebook: bakefile.MyBakebook, tool_skills: Path
 ) -> None:
     bakebook._apply()
-    assert _rendered(tool_skills) == {
-        "skillOverrides": {
-            "grilling": "on",
-            "orca-cli": "on",
-            "orchestration": "user-invocable-only",
-            "tidy": "user-invocable-only",
-        }
-    }
     claude = tool_skills / ".claude" / "skills"
     assert sorted(p.name for p in claude.iterdir()) == ["grilling", "tidy"]
-
-
-def test_lint_accepts_off_for_a_tool_skill(
-    bakebook: bakefile.MyBakebook, home: Path
-) -> None:
-    del home
-    off = ToolSkill("orca-computer-use", owner="Orca", level=Level.OFF)
-    with patch.object(bakefile.MyBakebook, "_get_tool_skills", return_value={off}):
-        bakebook._lint_skill_levels()
 
 
 def test_lint_fails_on_a_tool_skill_also_declared_with_a_source(
     bakebook: bakefile.MyBakebook, home: Path
 ) -> None:
     del home
-    clash = ToolSkill("grilling", owner="Orca", level=Level.USER_ONLY)
+    clash = ToolSkill("grilling", owner="Orca")
     with (
         patch.object(bakefile.MyBakebook, "_get_tool_skills", return_value={clash}),
         pytest.raises(SystemExit, match="grilling"),
     ):
-        bakebook._lint_skill_levels()
+        bakebook._lint_skills_declared_once()
 
 
 def _deployed(locked: dict[str, str], name: str) -> dict[str, object]:
@@ -576,7 +477,7 @@ def test_apply_never_removes_a_tool_skills_link(
     with patch.object(
         bakefile.MyBakebook,
         "_get_tool_skills",
-        return_value={ToolSkill("orca-cli", "orca", Level.SHOWN)},
+        return_value={ToolSkill("orca-cli", "orca")},
     ):
         bakebook._apply()
     assert link.is_symlink()
@@ -626,7 +527,7 @@ def test_apply_never_removes_a_skill_the_lock_dropped(
     assert _skill_entries(home, ".agents/skills") == ["tdd"]
 
 
-DRAFTING = OwnSkill("drafting", Level.USER_ONLY)
+DRAFTING = OwnSkill("drafting")
 
 
 @pytest.fixture
@@ -667,11 +568,6 @@ def test_apply_links_an_own_skill_to_the_private_checkout_so_an_edit_is_live(
         "---\nname: drafting\ndescription: edited\n---\n"
     )
     assert "edited" in (home / ".claude/skills/drafting/SKILL.md").read_text()
-    assert _rendered(home)["skillOverrides"] == {
-        "drafting": "user-invocable-only",
-        "grilling": "on",
-        "tidy": "user-invocable-only",
-    }
     assert _apm_runs(fake_ctx) == []
 
 
@@ -702,12 +598,12 @@ def test_lint_fails_on_an_own_skill_also_declared_with_a_source(
     bakebook: bakefile.MyBakebook, home: Path
 ) -> None:
     del home
-    clash = OwnSkill("grilling", Level.SHOWN)
+    clash = OwnSkill("grilling")
     with (
         patch.object(bakefile.MyBakebook, "_get_own_skills", return_value={clash}),
         pytest.raises(SystemExit, match="more than once.*grilling"),
     ):
-        bakebook._lint_skill_levels()
+        bakebook._lint_skills_declared_once()
 
 
 def test_setup_leaves_a_link_bake_did_not_make(

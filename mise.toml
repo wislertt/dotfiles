@@ -20,15 +20,10 @@ merge = true
 source = "src/merge/.claude/settings.permissions.json.tera"
 template = "tera"
 
-# Partly owned files; sources sit in the unlinked src/merge (skills and permissions read what bake renders before each Apply)
+# Partly owned files; sources sit in the unlinked src/merge (permissions read what bake renders before each Apply)
 [dotfiles."~/.claude/settings.json/public"]
 merge = true
 source = "src/merge/.claude/settings.json"
-
-[dotfiles."~/.claude/settings.json/skills"]
-merge = true
-source = "src/merge/.claude/settings.skills.json.tera"
-template = "tera"
 
 # bake falls back to ~/.config/bake/bakefile.py outside any project, and `bake -g` always uses it
 [dotfiles."~/.config/bake"]

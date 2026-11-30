@@ -1,4 +1,4 @@
-"""Repo skills: a repo's own manifest, its committed skill folders and settings; names no bakelib."""
+"""Repo skills: a repo's own manifest and its committed skill folders; names no bakelib."""
 
 import hashlib
 from collections.abc import Iterable
@@ -78,20 +78,6 @@ def link_claude_skills(root: Path) -> bool:
     link.parent.mkdir(parents=True, exist_ok=True)
     link.symlink_to(CLAUDE_LINK, target_is_directory=True)
     return True
-
-
-CLAUDE_SETTINGS = Path(".claude/settings.json")
-
-
-def claude_settings(
-    existing: dict[str, Any], declared: Iterable[skills.Skill]
-) -> tuple[dict[str, Any], list[str]]:
-    """The repo's Claude Code settings with `skillOverrides` set from the levels, and the downgraded skills."""
-    rendering = skills.render_levels(skills.CLAUDE, declared)
-    settings = {k: v for k, v in existing.items() if k != "skillOverrides"}
-    if rendering.values:
-        settings["skillOverrides"] = rendering.values
-    return settings, rendering.downgraded
 
 
 def _sha256(path: Path) -> str:

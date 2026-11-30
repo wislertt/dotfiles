@@ -163,19 +163,10 @@ class GlobalSkillsMixin(MachineMixin):
                 f"Removed skill link {skills.shown(link, home)}: broken or undeclared"
             )
 
-    def _render_skill_levels(self) -> None:
-        if self.ctx.dry_run:
-            return
-        rendering = skills.write_claude_levels(
-            self._get_global_skills() | self._get_tool_skills() | self._get_own_skills()
-        )
-        for name in rendering.downgraded:
-            console.warning(skills.downgraded_warning(skills.CLAUDE, name))
-
     def _lint_fast(self) -> None:
         super()._lint_fast()
         self._lint_global_skills()
-        self._lint_skill_levels()
+        self._lint_skills_declared_once()
         self._lint_own_skills()
 
     def _lint_own_skills(self) -> None:
@@ -188,7 +179,7 @@ class GlobalSkillsMixin(MachineMixin):
                 f"Own skill with no private/{skills.OWN_SKILLS}/<name>/SKILL.md: {', '.join(missing)}"
             )
 
-    def _lint_skill_levels(self) -> None:
+    def _lint_skills_declared_once(self) -> None:
         counts = Counter(
             s.name
             for s in (
@@ -200,12 +191,6 @@ class GlobalSkillsMixin(MachineMixin):
         if twice := sorted(name for name, n in counts.items() if n > 1):
             raise SystemExit(
                 f"Declared more than once (with a source, as a Tool skill or as an Own skill): {', '.join(twice)}"
-            )
-        if off := skills.off_on_their_own(
-            self._get_global_skills() | self._get_own_skills()
-        ):
-            raise SystemExit(
-                f"Off only for a skill inside a package that can't be split (off_inside): {', '.join(off)}"
             )
 
     def _skill_strays(self, kept: set[str]) -> list[tidy_core.Stray]:

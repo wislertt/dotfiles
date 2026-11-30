@@ -5,11 +5,11 @@ from unittest.mock import patch
 import pytest
 
 from src.python import bakefile
-from src.python.core.skills import Level, OwnSkill, Skill, ToolSkill
+from src.python.core.skills import OwnSkill, Skill, ToolSkill
 from tests.unit.conftest import FakeCtx
 
-GRILLING = Skill("mattpocock/skills/skills/productivity/grilling#^1.3.0", Level.SHOWN)
-TDD = Skill("mattpocock/skills/skills/engineering/tdd#^1.3.0", Level.USER_ONLY)
+GRILLING = Skill("mattpocock/skills/skills/productivity/grilling#^1.3.0")
+TDD = Skill("mattpocock/skills/skills/engineering/tdd#^1.3.0")
 AUDIT = "apm audit --ci"
 
 
@@ -70,7 +70,7 @@ def test_apply_reports_an_own_skill_whose_checkout_folder_is_gone(
     with patch.object(
         bakefile.MyBakebook,
         "_get_own_skills",
-        return_value={OwnSkill("drafting", Level.SHOWN)},
+        return_value={OwnSkill("drafting")},
     ):
         _apply_fails(bakebook)
     assert "skill drafting is missing from ~/.agents/skills" in capsys.readouterr().err
@@ -206,6 +206,6 @@ def test_a_machine_without_the_tool_passes_with_its_tool_skills_declared(
     bakebook: bakefile.MyBakebook, home: Path
 ) -> None:
     del home
-    orca = ToolSkill("orca-cli", owner="Orca", level=Level.SHOWN)
+    orca = ToolSkill("orca-cli", owner="Orca")
     with patch.object(bakefile.MyBakebook, "_get_tool_skills", return_value={orca}):
         bakebook._apply()

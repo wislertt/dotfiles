@@ -9,7 +9,7 @@ import pytest
 from src.python import bakefile
 from src.python.commands import tidy
 from src.python.core import tidy as tidy_core
-from src.python.core.skills import Level, OwnSkill, Skill, ToolSkill
+from src.python.core.skills import OwnSkill, Skill, ToolSkill
 from tests.unit.conftest import FakeCtx
 
 
@@ -43,15 +43,13 @@ class Machine:
         self.set_path()
 
     def declare_skills(self, *names: str) -> None:
-        declared = {
-            Skill(f"owner/skills/skills/{name}#^1.0.0", Level.SHOWN) for name in names
-        }
+        declared = {Skill(f"owner/skills/skills/{name}#^1.0.0") for name in names}
         self.monkeypatch.setattr(
             bakefile.MyBakebook, "_get_global_skills", lambda _: declared
         )
 
     def declare_tool_skills(self, *names: str) -> None:
-        declared = {ToolSkill(name, owner="Orca", level=Level.SHOWN) for name in names}
+        declared = {ToolSkill(name, owner="Orca") for name in names}
         self.monkeypatch.setattr(
             bakefile.MyBakebook, "_get_tool_skills", lambda _: declared
         )
@@ -1051,7 +1049,7 @@ def test_an_own_skill_linked_from_the_checkout_is_no_stray(
     machine.monkeypatch.setattr(
         bakefile.MyBakebook,
         "_get_own_skills",
-        lambda _: {OwnSkill("drafting", Level.SHOWN)},
+        lambda _: {OwnSkill("drafting")},
     )
     link = machine.home / ".agents/skills/drafting"
     link.parent.mkdir(parents=True)

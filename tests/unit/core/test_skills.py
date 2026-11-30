@@ -3,16 +3,7 @@ from typing import Any
 import pytest
 
 from src.python.core import skills
-from src.python.core.skills import (
-    CLAUDE,
-    GitSkill,
-    Harness,
-    Level,
-    Rendering,
-    Skill,
-    ToolSkill,
-    render_levels,
-)
+from src.python.core.skills import GitSkill, Skill, ToolSkill
 
 
 @pytest.mark.parametrize(
@@ -29,7 +20,7 @@ from src.python.core.skills import (
     ],
 )
 def test_a_skill_is_named_after_its_folder(source: str | GitSkill, name: str) -> None:
-    assert Skill(source, Level.SHOWN).name == name
+    assert Skill(source).name == name
 
 
 @pytest.mark.parametrize(
@@ -42,12 +33,12 @@ def test_a_skill_is_named_after_its_folder(source: str | GitSkill, name: str) ->
 )
 def test_a_skill_without_a_pin_or_owner_is_rejected(source: str | GitSkill) -> None:
     with pytest.raises(ValueError, match="needs"):
-        Skill(source, Level.SHOWN)
+        Skill(source)
 
 
 def test_a_tool_skill_is_declared_by_name_and_owner_without_a_source() -> None:
-    orca = ToolSkill("orca-cli", owner="Orca", level=Level.SHOWN)
-    assert (orca.name, orca.owner, orca.level) == ("orca-cli", "Orca", Level.SHOWN)
+    orca = ToolSkill("orca-cli", owner="Orca")
+    assert (orca.name, orca.owner) == ("orca-cli", "Orca")
 
 
 @pytest.mark.parametrize(("name", "owner"), [("orca-cli", ""), ("", "Orca")])
@@ -55,7 +46,7 @@ def test_a_tool_skill_without_a_name_or_owner_is_rejected(
     name: str, owner: str
 ) -> None:
     with pytest.raises(ValueError, match="needs a name and an owner"):
-        ToolSkill(name, owner=owner, level=Level.SHOWN)
+        ToolSkill(name, owner=owner)
 
 
 # lock dependencies as apm 0.39.1 wrote them in a sandbox HOME (trimmed to the identifying fields)
@@ -150,27 +141,3 @@ def test_a_lock_no_longer_matches_a_changed_manifest(
     manifest: dict[str, Any], lock: dict[str, Any]
 ) -> None:
     assert not skills.lock_matches(manifest, lock)
-
-
-def test_claude_code_expresses_every_level() -> None:
-    declared = [
-        Skill("o/r/shown#^1.0.0", Level.SHOWN),
-        Skill("o/r/typed#^1.0.0", Level.USER_ONLY),
-        Skill("o/r/off#^1.0.0", Level.OFF),
-    ]
-    assert render_levels(CLAUDE, declared) == Rendering(
-        {"off": "off", "shown": "on", "typed": "user-invocable-only"}, []
-    )
-
-
-def test_a_level_the_harness_cannot_express_falls_back_to_shown_and_is_reported() -> (
-    None
-):
-    off_only = Harness("Off-only", {Level.SHOWN: "enabled", Level.OFF: "disabled"})
-    declared = [
-        Skill("o/r/typed#^1.0.0", Level.USER_ONLY),
-        Skill("o/r/off#^1.0.0", Level.OFF),
-    ]
-    assert render_levels(off_only, declared) == Rendering(
-        {"off": "disabled", "typed": "enabled"}, ["typed"]
-    )

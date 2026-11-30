@@ -4,10 +4,10 @@ from pathlib import Path
 import yaml
 
 from src.python.core.poc import repo_skills
-from src.python.core.skills import GitSkill, Level, Skill
+from src.python.core.skills import GitSkill, Skill
 
-GRILLING = Skill("mattpocock/skills/skills/productivity/grilling#^1.3.0", Level.SHOWN)
-OWN = Skill("owner/own/src/skills/drafting#main", Level.USER_ONLY)
+GRILLING = Skill("mattpocock/skills/skills/productivity/grilling#^1.3.0")
+OWN = Skill("owner/own/src/skills/drafting#main")
 
 
 def test_the_manifest_keeps_the_repos_own_fields_and_replaces_its_skills() -> None:
@@ -51,7 +51,6 @@ def test_a_private_repo_may_hold_a_skill_from_a_private_source() -> None:
 def test_a_private_gitlab_source_is_matched_by_host_and_path() -> None:
     hosted = Skill(
         GitSkill(git="https://gitlab.example/team/sub/repo.git", path="s/x", ref="v1"),
-        Level.SHOWN,
     )
     assert repo_skills.refusals(
         [hosted], private_repo=False, private_sources={"gitlab.example/team/sub/repo"}
@@ -78,22 +77,6 @@ def test_claude_skills_links_once_and_leaves_a_real_folder(tmp_path: Path) -> No
     other = tmp_path / "other"
     (other / ".claude/skills").mkdir(parents=True)
     assert not repo_skills.link_claude_skills(other)
-
-
-def test_claude_settings_keep_other_keys_and_render_the_levels() -> None:
-    settings, downgraded = repo_skills.claude_settings(
-        {"model": "opus", "skillOverrides": {"gone": "off"}}, [GRILLING, OWN]
-    )
-    assert settings == {
-        "model": "opus",
-        "skillOverrides": {"drafting": "user-invocable-only", "grilling": "on"},
-    }
-    assert downgraded == []
-
-
-def test_no_repo_skills_leave_no_skill_overrides() -> None:
-    settings, _ = repo_skills.claude_settings({"skillOverrides": {"x": "on"}}, [])
-    assert settings == {}
 
 
 def _lock(root: Path, files: dict[str, str]) -> None:

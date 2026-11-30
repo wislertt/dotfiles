@@ -75,7 +75,7 @@ _Avoid_: GPG key (ambiguous with keys added by hand), rotation (renewal keeps th
 ### Skills
 
 **Own skill**:
-A skill written by the owner of these dotfiles. Every Own skill is private: it lives in the private companion repo's `src/skills/<name>`. As a Global skill it is declared by name and level, never installed: Apply links it from the private checkout, so an edit takes effect at once and the submodule commit pins it. Another repo that declares it as a Repo skill installs it from the companion like an Upstream skill.
+A skill written by the owner of these dotfiles. Every Own skill is private: it lives in the private companion repo's `src/skills/<name>`. As a Global skill it is declared by name, never installed: Apply links it from the private checkout, so an edit takes effect at once and the submodule commit pins it. Another repo that declares it as a Repo skill installs it from the companion like an Upstream skill.
 _Avoid_: Custom skill, local skill
 
 **Upstream skill**:
@@ -91,7 +91,7 @@ A skill tied to a stack, tool or domain that only some repos have, so each repo 
 _Avoid_: Project skill, local skill
 
 **Tool skill**:
-A Global skill that a tool installs and updates itself (Orca's skills), declared with its owner and a Skill visibility level but no source. The installer never touches it, it is never a Stray, and nothing fails when it is missing.
+A Global skill that a tool installs and updates itself (Orca's skills), declared by name and owner but no source. The installer never touches it, it is never a Stray, and nothing fails when it is missing.
 _Avoid_: Bundled skill, built-in skill
 
 **Skill manifest**:
@@ -99,8 +99,8 @@ The declared list of skills installed from a source, with their pins. The public
 _Avoid_: Lock (the installer's own record), skill list
 
 **Skill visibility**:
-How much of a skill an agent offers, as one level per skill that holds in every agent: Shown (the model sees its name and description and may use it on its own), User-only (hidden from the model, but the user can still invoke it by name) or Off (not available at all, kept only for an unwanted skill that arrives inside a package that cannot be split). A skill no one wants is not declared, rather than declared Off.
-_Avoid_: Enabled, active, name-only
+How much of a skill an agent offers: Shown (the model sees its name and description and may use it on its own) or User-only (hidden from the model, but the user can still invoke it by name). It comes from the skill's own `SKILL.md` header (`disable-model-invocation: true` is User-only); dotfiles declare none. A skill no one wants is not declared.
+_Avoid_: Enabled, active, name-only, level
 
 ### Verification
 
