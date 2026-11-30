@@ -75,6 +75,17 @@ jobs:
             - name: assert-setup-dev
               run: bake assert-setup-dev
 
+            - name: check-global-skills-installed
+              # setup-dev's Assert checks only declared skills, so an emptied public list would pass it unnoticed
+              run: |
+                  skills=("$HOME"/.agents/skills/*/)
+                  test -d "${skills[0]}"
+                  for skill in "${skills[@]}"; do
+                      name=$(basename "$skill")
+                      test -f "$HOME/.claude/skills/$name/SKILL.md"
+                      echo "installed and linked for Claude Code: $name"
+                  done
+
             - name: check-shell-startup-time
               # loose limit: catches a module that slows every shell, not small drift
               run: |

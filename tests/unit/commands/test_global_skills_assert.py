@@ -1,0 +1,232 @@
+from collections.abc import Iterator
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+
+from src.python import bakefile
+from src.python.core.skills import OwnSkill, Skill, ToolSkill
+from tests.unit.conftest import FakeCtx
+
+GRILLING = Skill("mattpocock/skills/skills/productivity/grilling#^1.3.0")
+TDD = Skill("mattpocock/skills/skills/engineering/tdd#^1.3.0")
+AUDIT = "apm audit --ci"
+
+
+@pytest.fixture
+def home(
+    fake_repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[Path]:
+    """A temp HOME where both declared skills are installed, linked and locked; secrets pass."""
+    del fake_repo
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("XDG_STATE_HOME", raising=False)
+    for name in ("grilling", "tdd"):
+        installed = home / ".agents" / "skills" / name
+        installed.mkdir(parents=True)
+        (installed / "SKILL.md").write_text(f"---\nname: {name}\n---\n")
+    apm_home = _apm_home(home)
+    apm_home.mkdir(parents=True)
+    (apm_home / "apm.lock.yaml").write_text("lockfile_version: '1'\n")
+    with (
+        patch.object(bakefile.MyBakebook, "_bakelib_assert_failures", return_value=[]),
+        patch.object(
+            bakefile.MyBakebook, "_unresolved_secret_failures", return_value=[]
+        ),
+        patch.object(
+            bakefile.MyBakebook, "_get_global_skills", return_value={GRILLING, TDD}
+        ),
+        patch.object(bakefile.MyBakebook, "_get_own_skills", return_value=set()),
+    ):
+        yield home
+
+
+def _apm_home(home: Path) -> Path:
+    return home / ".local" / "state" / "dotfiles" / "apm"
+
+
+def _apply_fails(bakebook: bakefile.MyBakebook) -> None:
+    with pytest.raises(SystemExit) as exc:
+        bakebook._apply()
+    assert exc.value.code == 1
+
+
+def test_apply_reports_a_declared_skill_missing_from_agent_skills(
+    bakebook: bakefile.MyBakebook, home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for f in (home / ".agents/skills/tdd").iterdir():
+        f.unlink()
+    (home / ".agents/skills/tdd").rmdir()
+    _apply_fails(bakebook)
+    err = capsys.readouterr().err
+    assert "skill tdd is missing from ~/.agents/skills" in err
+    assert "grilling" not in err
+
+
+def test_apply_reports_an_own_skill_whose_checkout_folder_is_gone(
+    bakebook: bakefile.MyBakebook, home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with patch.object(
+        bakefile.MyBakebook,
+        "_get_own_skills",
+        return_value={OwnSkill("drafting")},
+    ):
+        _apply_fails(bakebook)
+    assert "skill drafting is missing from ~/.agents/skills" in capsys.readouterr().err
+
+
+def test_apply_reports_a_claude_link_that_does_not_resolve(
+    bakebook: bakefile.MyBakebook, home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    dangling = home / ".claude" / "skills" / "tdd"
+    dangling.parent.mkdir(parents=True)
+    dangling.symlink_to(home / "gone")
+    _apply_fails(bakebook)
+    err = capsys.readouterr().err
+    assert "~/.claude/skills/tdd does not resolve" in err
+    assert "grilling" not in err
+
+
+def test_apply_reports_a_real_folder_where_the_claude_link_belongs(
+    bakebook: bakefile.MyBakebook, home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    copy = home / ".claude" / "skills" / "tdd"
+    copy.mkdir(parents=True)
+    (copy / "SKILL.md").write_text("---\nname: tdd\n---\n")
+    _apply_fails(bakebook)
+    err = capsys.readouterr().err
+    assert "~/.claude/skills/tdd is not a link to ~/.agents/skills/tdd" in err
+    assert "grilling" not in err
+
+
+def test_apply_reports_a_claude_link_to_another_skill(
+    bakebook: bakefile.MyBakebook, home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    wrong = home / ".claude" / "skills" / "tdd"
+    wrong.parent.mkdir(parents=True)
+    wrong.symlink_to(home / ".agents/skills/grilling", target_is_directory=True)
+    _apply_fails(bakebook)
+    assert "~/.claude/skills/tdd is not a link to ~/.agents/skills/tdd" in (
+        capsys.readouterr().err
+    )
+
+
+def test_a_missing_skill_is_reported_once_not_again_as_its_link(
+    bakebook: bakefile.MyBakebook, home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for f in (home / ".agents/skills/tdd").iterdir():
+        f.unlink()
+    (home / ".agents/skills/tdd").rmdir()
+    _apply_fails(bakebook)
+    assert "~/.claude/skills/tdd" not in capsys.readouterr().err
+
+
+def _audits(fake_ctx: FakeCtx) -> list[tuple[dict[str, str], str | None]]:
+    return [
+        (env, cwd)
+        for cmd, env, cwd in zip(
+            fake_ctx.commands, fake_ctx.envs, fake_ctx.cwds, strict=True
+        )
+        if " ".join(cmd) == AUDIT
+    ]
+
+
+def test_a_ready_machine_passes_after_an_offline_audit_from_apm_home(
+    bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, home: Path
+) -> None:
+    bakebook._apply()
+    apm_home = str(_apm_home(home))
+    assert _audits(fake_ctx) == [({"APM_HOME": apm_home}, apm_home)]
+
+
+EDITED = """\
+[x] 2 of 11 check(s) failed
+  modified (1):
+    - .agents/skills/grilling/SKILL.md  [mattpocock/skills/skills/productivity/grilling]
+  unintegrated (1):
+    - .agents/skills/tdd/SKILL.md  [mattpocock/skills/skills/engineering/tdd]
+  [i] Move the edited files aside, then run 'apm install' to restore the locked content
+"""
+
+
+def test_apply_reports_the_skills_a_failed_audit_names_without_its_advice(
+    bakebook: bakefile.MyBakebook,
+    fake_ctx: FakeCtx,
+    home: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    del home
+    fake_ctx.failing.add(AUDIT)
+    fake_ctx.stdout[AUDIT] = EDITED
+    _apply_fails(bakebook)
+    err = capsys.readouterr().err
+    assert "skill grilling has edited or missing files" in err
+    assert "skill tdd has edited or missing files" in err
+    assert "apm install" not in err
+
+
+def test_a_failed_audit_that_names_no_skill_still_fails(
+    bakebook: bakefile.MyBakebook,
+    fake_ctx: FakeCtx,
+    home: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    del home
+    fake_ctx.failing.add(AUDIT)
+    _apply_fails(bakebook)
+    assert "apm audit failed" in capsys.readouterr().err
+
+
+def test_a_missing_lock_is_reported_without_running_the_audit(
+    bakebook: bakefile.MyBakebook,
+    fake_ctx: FakeCtx,
+    home: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    (_apm_home(home) / "apm.lock.yaml").unlink()
+    _apply_fails(bakebook)
+    assert "Global skills lock is missing" in capsys.readouterr().err
+    assert _audits(fake_ctx) == []
+
+
+def test_the_assert_writes_nothing(
+    bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, home: Path
+) -> None:
+    (home / ".agents/skills/tdd/SKILL.md").unlink()
+    (home / ".agents/skills/tdd").rmdir()
+    fake_ctx.failing.add(AUDIT)
+    before = sorted(home.rglob("*"))
+    with pytest.raises(SystemExit):
+        bakebook._assert_dotfiles_readiness()
+    assert sorted(home.rglob("*")) == before
+
+
+def test_a_machine_without_the_tool_passes_with_its_tool_skills_declared(
+    bakebook: bakefile.MyBakebook, home: Path
+) -> None:
+    del home
+    orca = ToolSkill("orca-cli", owner="Orca")
+    with patch.object(bakefile.MyBakebook, "_get_tool_skills", return_value={orca}):
+        bakebook._apply()
+
+
+def test_a_package_is_checked_by_each_skill_its_lock_deploys(
+    bakebook: bakefile.MyBakebook, home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (_apm_home(home) / "apm.lock.yaml").write_text(
+        "dependencies:\n"
+        "- repo_url: mattpocock/skills\n"
+        "  deployed_files:\n"
+        "  - .agents/skills/grilling\n"
+        "  - .agents/skills/teach\n"
+    )
+    with patch.object(
+        bakefile.MyBakebook,
+        "_get_global_skills",
+        return_value={Skill("mattpocock/skills#^1.3.0")},
+    ):
+        _apply_fails(bakebook)
+    err = capsys.readouterr().err
+    assert "skill teach is missing from ~/.agents/skills" in err
+    assert "skill skills" not in err

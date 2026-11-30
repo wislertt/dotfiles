@@ -15,6 +15,16 @@ target = "~/.config"
 root = "src/home"
 target = "~"
 
+[dotfiles."~/.claude/settings.json/permissions"]
+merge = true
+source = "src/merge/.claude/settings.permissions.json.tera"
+template = "tera"
+
+# Partly owned files; sources sit in the unlinked src/merge (permissions read what bake renders before each Apply)
+[dotfiles."~/.claude/settings.json/public"]
+merge = true
+source = "src/merge/.claude/settings.json"
+
 # bake falls back to ~/.config/bake/bakefile.py outside any project, and `bake -g` always uses it
 [dotfiles."~/.config/bake"]
 mode = "symlink"
@@ -26,6 +36,7 @@ root = "."
 [tools]
 # latest by default; pin a version only if a release breaks something, and say why
 age = "latest"
+apm = "latest"
 bitwarden-secrets-manager = "latest"
 bun = "latest"
 fnox = "latest"

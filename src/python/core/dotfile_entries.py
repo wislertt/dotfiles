@@ -22,8 +22,5 @@ def _writes_secret(root: Path, entry: dict[str, object]) -> bool:
     if entry.get("mode") == "fnox":
         return True
     source = root / str(entry.get("source", ""))
-    return (
-        entry.get("mode") == "template"
-        and source.is_file()
-        and "secret(" in source.read_text()
-    )
+    templated = entry.get("mode") == "template" or entry.get("template") == "tera"
+    return templated and source.is_file() and "secret(" in source.read_text()

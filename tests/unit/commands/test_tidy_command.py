@@ -9,6 +9,7 @@ import pytest
 from src.python import bakefile
 from src.python.commands import tidy
 from src.python.core import tidy as tidy_core
+from src.python.core.skills import OwnSkill, Skill, ToolSkill
 from tests.unit.conftest import FakeCtx
 
 
@@ -36,7 +37,34 @@ class Machine:
             lambda name: f"/fake/{name}" if name in self.managers else None,
         )
         monkeypatch.setattr(tidy, "SYSTEM_BIN_DIRS", (str(home / "usr-bin"),))
+        monkeypatch.delenv("XDG_STATE_HOME", raising=False)
+        self.declare_skills()
+        monkeypatch.setattr(bakefile.MyBakebook, "_get_own_skills", lambda _: set())
         self.set_path()
+
+    def declare_skills(self, *names: str) -> None:
+        declared = {Skill(f"owner/skills/skills/{name}#^1.0.0") for name in names}
+        self.monkeypatch.setattr(
+            bakefile.MyBakebook, "_get_global_skills", lambda _: declared
+        )
+
+    def declare_tool_skills(self, *names: str) -> None:
+        declared = {ToolSkill(name, owner="Orca") for name in names}
+        self.monkeypatch.setattr(
+            bakefile.MyBakebook, "_get_tool_skills", lambda _: declared
+        )
+
+    def skill_folder(self, name: str, where: str = ".agents/skills") -> Path:
+        folder = self.home / where / name
+        folder.mkdir(parents=True)
+        (folder / "SKILL.md").write_text("---\nname: x\n---\n")
+        return folder
+
+    def claude_link(self, name: str, to: str | None = None) -> Path:
+        link = self.home / ".claude/skills" / name
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(f"../../.agents/skills/{to or name}")
+        return link
 
     def set_path(self, *dirs: Path) -> None:
         self.path = list(dirs)
@@ -688,6 +716,7 @@ def test_tidy_says_what_it_checked_removed_and_left(
         "info: Copies of mise tools: skipped, mise is not installed",
         "info: GitHub signing keys: skipped, gh is not installed",
         "info: GitHub SSH keys: skipped, gh is not installed",
+        "ok: Skills: clean",
         "Removed 4. 1 could not be removed. 2 need you: run `bake tidy --check`",
     ]
 
@@ -917,3 +946,123 @@ def test_ssh_keys_gh_cannot_list_are_reported_not_passed(
         )
     ]
     assert code == 0
+
+
+def test_a_broken_claude_skill_link_is_a_stray_tidy_removes(
+    machine: Machine, run: Run
+) -> None:
+    link = machine.claude_link("gone")
+    lines, code = run(check=True)
+    assert (_listed(lines), code) == (["skill-link:gone"], 1)
+    run()
+    assert ["rm", str(link)] in machine.ran()
+
+
+def test_a_claude_link_to_an_undeclared_skill_is_removed_and_a_declared_one_stays(
+    machine: Machine, run: Run
+) -> None:
+    machine.declare_skills("grilling")
+    for name in ("grilling", "old"):
+        machine.skill_folder(name)
+        machine.claude_link(name)
+    lines, _ = run(check=True)
+    assert "skill-link:old" in _listed(lines)
+    assert "skill-link:grilling" not in _listed(lines)
+
+
+def test_an_undeclared_skill_folder_in_either_skills_folder_is_only_named(
+    machine: Machine, run: Run
+) -> None:
+    machine.declare_skills("grilling")
+    machine.skill_folder("grilling")
+    drafting = machine.skill_folder("drafting")
+    synced = machine.skill_folder("synced", where=".claude/skills")
+    lines, code = run(check=True)
+    assert code == 1
+    assert _by_hand(lines) == {
+        "skill:drafting": f"rm -rf {drafting}",
+        "skill:synced": f"rm -rf {synced}",
+    }
+    run()
+    assert not [c for c in machine.ran() if c[0] == "rm"]
+
+
+def test_a_skill_the_lock_deploys_is_not_a_stray(machine: Machine, run: Run) -> None:
+    lock = machine.home / ".local/state/dotfiles/apm/apm.lock.yaml"
+    lock.parent.mkdir(parents=True)
+    # as apm 0.39.1 writes it at user scope: paths from HOME
+    lock.write_text(
+        "lockfile_version: '4'\n"
+        "dependencies:\n"
+        "- repo_url: owner/pack\n"
+        "  deployed_files:\n"
+        "  - .agents/skills/bundled\n"
+        "  - .agents/skills/bundled/SKILL.md\n"
+    )
+    machine.skill_folder("bundled")
+    machine.claude_link("bundled")
+    assert run(check=True) == ([], 0)
+
+
+def test_a_kept_skill_and_its_claude_link_are_left_alone(
+    machine: Machine, run: Run
+) -> None:
+    machine.skill_folder("drafting")
+    machine.claude_link("drafting")
+    machine.keep('"skill:drafting" = "writing it before it gets a source"\n')
+    assert run(check=True) == ([], 0)
+    run()
+    assert not [c for c in machine.ran() if c[0] == "rm"]
+
+
+def test_a_kept_skill_with_a_broken_claude_link_still_loses_the_link(
+    machine: Machine, run: Run
+) -> None:
+    machine.claude_link("drafting")
+    machine.keep('"skill:drafting" = "writing it before it gets a source"\n')
+    lines, _ = run(check=True)
+    assert _listed(lines) == ["skill-link:drafting"]
+
+
+def test_a_leftover_apm_folder_is_only_named(machine: Machine, run: Run) -> None:
+    (machine.home / ".apm").mkdir()
+    lines, code = run(check=True)
+    assert code == 1
+    assert _by_hand(lines) == {"apm:~/.apm": f"rm -rf {machine.home / '.apm'}"}
+    run()
+    assert not [c for c in machine.ran() if c[0] == "rm"]
+
+
+def test_apm_folder_bake_uses_is_not_a_leftover(machine: Machine, run: Run) -> None:
+    (machine.home / ".apm").mkdir()
+    machine.monkeypatch.setattr(
+        bakefile.MyBakebook, "_apm_home", lambda _: machine.home / ".apm"
+    )
+    assert run(check=True) == ([], 0)
+
+
+def test_an_own_skill_linked_from_the_checkout_is_no_stray(
+    machine: Machine, run: Run
+) -> None:
+    checkout = machine.root / "private/src/skills/drafting"
+    checkout.mkdir(parents=True)
+    machine.monkeypatch.setattr(
+        bakefile.MyBakebook,
+        "_get_own_skills",
+        lambda _: {OwnSkill("drafting")},
+    )
+    link = machine.home / ".agents/skills/drafting"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(checkout)
+    machine.claude_link("drafting")
+    assert run(check=True) == ([], 0)
+
+
+def test_a_tool_skill_its_link_and_a_broken_link_to_it_are_never_strays(
+    machine: Machine, run: Run
+) -> None:
+    machine.declare_tool_skills("orca-cli", "orchestration")
+    machine.skill_folder("orca-cli")
+    machine.claude_link("orca-cli")
+    machine.claude_link("orchestration")
+    assert run(check=True) == ([], 0)

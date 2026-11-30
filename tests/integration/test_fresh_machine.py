@@ -57,7 +57,12 @@ def test_private_groups_load_when_the_private_companion_is_present(
             .as_posix()
             .partition("/")
         )
-        if group in ("lib", "merge"):  # read from the repo, never linked
+        if group in (
+            "lib",
+            "merge",
+            "python",
+            "skills",
+        ):  # read from the repo, never linked
             assert source not in links.values()
             continue
         base = {"bin": Path(".local/bin"), "config": Path(".config"), "home": Path()}[
@@ -84,6 +89,42 @@ def _owned(machine: Machine, name: str) -> dict[str, object]:
     return json.loads(
         (machine.repo / "private" / "src" / "merge" / ".claude" / name).read_text()
     )
+
+
+def _render_permissions(state: Path, allow: list[str]) -> None:
+    rendered = state / "dotfiles" / "claude" / "permissions.json"
+    rendered.parent.mkdir(parents=True)
+    rendered.write_text(json.dumps({"permissions": {"allow": allow}}))
+
+
+def test_a_fresh_clone_applies_and_leaves_skill_visibility_to_claude_code(
+    public_machine: Machine,
+) -> None:
+    result = public_machine.apply()
+    assert result.returncode == 0, result.stderr
+    merged = json.loads(_settings(public_machine).read_text())
+    assert "skillOverrides" not in merged
+    assert "permissions" not in merged
+
+
+def test_apply_merges_the_permissions_bake_rendered_under_the_state_home(
+    public_machine: Machine, tmp_path: Path
+) -> None:
+    _render_permissions(tmp_path / "state", ["Bash(ls)"])
+    result = public_machine.apply(state_home=tmp_path / "state")
+    assert result.returncode == 0, result.stderr
+    merged = json.loads(_settings(public_machine).read_text())
+    assert merged["permissions"] == {"allow": ["Bash(ls)"]}
+
+
+def test_apply_reads_the_rendered_permissions_from_local_state_without_xdg(
+    public_machine: Machine,
+) -> None:
+    _render_permissions(public_machine.home / ".local" / "state", ["Bash(ls)"])
+    result = public_machine.apply()
+    assert result.returncode == 0, result.stderr
+    merged = json.loads(_settings(public_machine).read_text())
+    assert merged["permissions"] == {"allow": ["Bash(ls)"]}
 
 
 def test_owned_claude_keys_merge_in_beside_the_apps_own_keys(

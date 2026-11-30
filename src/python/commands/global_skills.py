@@ -1,0 +1,250 @@
+from collections import Counter
+from pathlib import Path
+
+from bake import console
+
+from src.python.commands.machine import MachineMixin
+from src.python.core import repo, skills
+from src.python.core import tidy as tidy_core
+
+
+class GlobalSkillsMixin(MachineMixin):
+    """Global skills: Setup installs them with apm into ~/.agents/skills, Apply links Own skills there and each for Claude Code."""
+
+    def _get_mise_tools(self) -> set[str]:
+        return {*super()._get_mise_tools(), "apm"}
+
+    def _get_required_cli_tools(self) -> dict[str, set[Path] | None]:
+        tools = super()._get_required_cli_tools()
+        tools["apm"] = None
+        return tools
+
+    def _get_global_skills(self) -> set[skills.Skill]:
+        return set()
+
+    def _get_tool_skills(self) -> set[skills.ToolSkill]:
+        return set()
+
+    def _get_own_skills(self) -> set[skills.OwnSkill]:
+        return set()
+
+    def _own_folder(self, name: str) -> Path:
+        return repo.ROOT / "private" / skills.OWN_SKILLS / name
+
+    def _private_apm_home(self) -> Path | None:
+        """The private companion's folder holding the committed manifest and lock, when it is checked out."""
+        if not (repo.ROOT / "private" / "src").is_dir():
+            return None
+        return repo.ROOT / "private" / "src" / "lib" / "apm"
+
+    def _apm_home(self) -> Path:
+        return self._private_apm_home() or skills.disposable_apm_home()
+
+    def _install_global_skills(self) -> None:
+        console.start("Installing Global skills")
+        private, apm_home = self._private_apm_home(), self._apm_home()
+        cmd = ["apm", "install", "-g"]
+        if private and not skills.drift(private, self._get_global_skills()):
+            cmd.append("--frozen")
+        elif not self.ctx.dry_run:
+            skills.write_manifest(apm_home, self._get_global_skills())
+        # the manifest holds the target; a --target here would leave its others uninstalled
+        self.ctx.run(cmd, env={"APM_HOME": str(apm_home)})
+        self._remove_dropped_global_skills(apm_home)
+        if private and "--frozen" not in cmd:
+            console.warning(
+                f"Relocked Global skills in {private.relative_to(repo.ROOT)}; commit the private repo"
+            )
+
+    def _remove_dropped_global_skills(self, apm_home: Path) -> None:
+        """After an install or update: apm leaves a skill a pulled lock dropped, so Setup deletes it here."""
+        lock = apm_home / skills.LOCK_FILE
+        if self.ctx.dry_run or not lock.is_file():
+            return
+        record = skills.deployed_record()
+        current = skills.deployed_skills(lock)
+        home = Path.home()
+        tool_owned = {s.name for s in self._get_tool_skills()}
+        own = {s.name for s in self._get_own_skills()}
+        # a Tool skill is its tool's, and an Own link is Apply's: neither is a dropped skill
+        previous = {
+            name
+            for name in skills.read_deployed(record)
+            if name not in tool_owned
+            and not (name in own and (home / skills.AGENT_SKILLS / name).is_symlink())
+        }
+        for name in skills.remove_dropped(home, previous, current):
+            console.warning(
+                f"Removed skill {name}: no longer in the Global skills lock"
+            )
+        skills.write_deployed(record, current)
+
+    def _update_global_skills(self) -> None:
+        console.start("Updating Global skills")
+        private, apm_home = self._private_apm_home(), self._apm_home()
+        if not self.ctx.dry_run and (
+            not private or skills.drift(private, self._get_global_skills())
+        ):
+            skills.write_manifest(apm_home, self._get_global_skills())
+        before = self._global_skills_snapshot(apm_home)
+        self.ctx.run(["apm", "update", "-g", "--yes"], env={"APM_HOME": str(apm_home)})
+        if self.ctx.dry_run:
+            return
+        # the owner reviews the content that moved, not a version number
+        if changes := skills.diff(before, self._global_skills_snapshot(apm_home)):
+            console.echo(changes, markup=False, highlight=False, end="")
+            if private:
+                console.warning(
+                    f"Global skills moved in {private.relative_to(repo.ROOT)}; commit the private repo"
+                )
+        else:
+            console.echo("Global skills unchanged")
+        self._remove_dropped_global_skills(apm_home)
+
+    def _global_skills_snapshot(self, apm_home: Path) -> dict[str, str]:
+        return skills.snapshot(
+            Path.home(), apm_home, self._installed_skill_names(apm_home)
+        )
+
+    def _installed_skill_names(self, apm_home: Path) -> set[str]:
+        """Each declared skill by name, and every skill the lock deploys (a package's are named only there)."""
+        return {
+            s.name for s in self._get_global_skills() if not s.is_package
+        } | skills.deployed_skills(apm_home / skills.LOCK_FILE)
+
+    def _lint_global_skills(self) -> None:
+        if (private := self._private_apm_home()) and (
+            drift := skills.drift(private, self._get_global_skills())
+        ):
+            console.error(
+                f"{drift}; run `bake setup-dev`", markup=False, highlight=False
+            )
+            raise SystemExit(1)
+
+    def _link_global_skills(self) -> None:
+        if self.ctx.dry_run:
+            return
+        home = Path.home()
+        own = sorted(self._get_own_skills(), key=lambda s: s.name)
+        for skill in own:
+            if not skills.link_own(home, skill.name, self._own_folder(skill.name)):
+                console.warning(
+                    f"Not linking Own skill {skill.name}: ~/{skills.AGENT_SKILLS / skill.name} is something else"
+                )
+        names = sorted(
+            self._installed_skill_names(self._apm_home()) | {s.name for s in own}
+        )
+        for name in names:
+            if not skills.link_for_claude(home, name):
+                console.warning(
+                    f"Not linking skill {name}: ~/.claude/skills/{name} is something else"
+                )
+        self._remove_orphan_skill_links()
+
+    def _declared_skill_names(self) -> set[str]:
+        """Skills in the bakebook or deployed by the lock."""
+        return self._installed_skill_names(self._apm_home()) | {
+            s.name for s in self._get_own_skills()
+        }
+
+    def _remove_orphan_skill_links(self) -> None:
+        """Removes the links of undeclared skills that Tidy would, so a skill dropped from the bakebook leaves no link behind."""
+        home, declared = Path.home(), self._declared_skill_names()
+        tool_owned = {s.name for s in self._get_tool_skills()}
+        # a declared skill's broken link waits for Setup to install it, and the Assert names it
+        orphans = [
+            link
+            for link in skills.orphan_links(home, declared, tool_owned)
+            if link.name not in declared
+        ]
+        if not orphans:
+            return
+        keep = tidy_core.keep_list(repo.ROOT, self._roles())
+        kept = {k.partition(":")[2] for k in keep if k.startswith("skill:")}
+        for link in orphans:
+            if link.name in kept or f"skill-link:{link.name}" in keep:
+                continue
+            link.unlink()
+            console.info(
+                f"Removed skill link {skills.shown(link, home)}: broken or undeclared"
+            )
+
+    def _lint_fast(self) -> None:
+        super()._lint_fast()
+        self._lint_global_skills()
+        self._lint_skills_declared_once()
+        self._lint_own_skills()
+
+    def _lint_own_skills(self) -> None:
+        if missing := sorted(
+            s.name
+            for s in self._get_own_skills()
+            if not (self._own_folder(s.name) / "SKILL.md").is_file()
+        ):
+            console.error(
+                f"Own skill with no private/{skills.OWN_SKILLS}/<name>/SKILL.md: {', '.join(missing)}",
+                markup=False,
+                highlight=False,
+            )
+            raise SystemExit(1)
+
+    def _lint_skills_declared_once(self) -> None:
+        counts = Counter(
+            s.name
+            for s in (
+                *(s for s in self._get_global_skills() if not s.is_package),
+                *self._get_tool_skills(),
+                *self._get_own_skills(),
+            )
+        )
+        if twice := sorted(name for name, n in counts.items() if n > 1):
+            console.error(
+                f"Declared more than once (with a source, as a Tool skill or as an Own skill): {', '.join(twice)}",
+                markup=False,
+                highlight=False,
+            )
+            raise SystemExit(1)
+
+    def _skill_strays(self, kept: set[str]) -> list[tidy_core.Stray]:
+        # apm can't see Strays at user scope, so the folders are compared here
+        return tidy_core.skill_strays(
+            Path.home(),
+            self._declared_skill_names(),
+            kept,
+            self._apm_home(),
+            tool_owned={s.name for s in self._get_tool_skills()},
+        )
+
+    def _global_skills_failures(self) -> list[str]:
+        """What an agent won't find, by skill name only; reads, never writes."""
+        home = Path.home()
+        failures: list[str] = []
+        installed = self._installed_skill_names(self._apm_home())
+        for name in sorted(installed | {s.name for s in self._get_own_skills()}):
+            if not (home / skills.AGENT_SKILLS / name).is_dir():
+                failures.append(f"skill {name} is missing from ~/{skills.AGENT_SKILLS}")
+            elif failure := skills.claude_link_failure(home, name):
+                failures.append(failure)
+        if self._get_global_skills():
+            failures += self._global_skills_audit_failures()
+        return failures
+
+    def _global_skills_audit_failures(self) -> list[str]:
+        apm_home = self._apm_home()
+        if not (apm_home / skills.LOCK_FILE).is_file():
+            return ["Global skills lock is missing"]
+        # audit has no -g: run from APM_HOME it checks the user scope, offline
+        result = self.ctx.run(
+            ["apm", "audit", "--ci"],
+            env={"APM_HOME": str(apm_home)},
+            cwd=apm_home,
+            capture_output=True,
+            check=False,
+        )
+        if result.returncode == 0:
+            return []
+        # its report says how to fix; the Assert only names what differs
+        names = skills.skills_in_audit(f"{result.stdout or ''}{result.stderr or ''}")
+        return [f"skill {name} has edited or missing files" for name in names] or [
+            "apm audit failed"
+        ]

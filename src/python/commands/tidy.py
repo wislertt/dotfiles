@@ -2,12 +2,12 @@ import os
 import shutil
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated
+from typing import Annotated
 
 import typer
 from bake import command, console
-from bakelib.space import BaseSpace
 
+from src.python.commands.global_skills import GlobalSkillsMixin
 from src.python.core import brewfiles, repo, signing
 from src.python.core import tidy as core
 from src.python.core.tidy import Stray
@@ -18,11 +18,7 @@ IS_MACOS = sys.platform == "darwin"
 SYSTEM_BIN_DIRS = ("/usr/bin", "/bin", "/usr/sbin", "/sbin")
 
 
-class TidyMixin(BaseSpace):
-    if TYPE_CHECKING:
-        # MachineMixin provides it in the bakebook
-        def _roles(self) -> list[str]: ...
-
+class TidyMixin(GlobalSkillsMixin):
     @command(
         help="Remove every Stray bake can remove and list the rest with the command to run"
     )
@@ -44,7 +40,7 @@ class TidyMixin(BaseSpace):
             raise SystemExit(1)
         roles = self._roles()
         keep = core.keep_list(repo.ROOT, roles)
-        strays = [s for s in self._strays(roles) if s.key not in keep]
+        strays = [s for s in self._strays(roles, keep) if s.key not in keep]
         if check:
             for line in core.check_report(strays):
                 console.echo(line)
@@ -120,7 +116,8 @@ class TidyMixin(BaseSpace):
         )
         return result.stdout if result.returncode in ok else None
 
-    def _strays(self, roles: list[str]) -> list[Stray]:
+    def _strays(self, roles: list[str], keep: dict[str, str]) -> list[Stray]:
+        kept_skills = {k.partition(":")[2] for k in keep if k.startswith("skill:")}
         path = [Path(p) for p in os.environ.get("PATH", "").split(os.pathsep) if p]
         return [
             *self._brew_strays(roles),
@@ -131,6 +128,7 @@ class TidyMixin(BaseSpace):
             *self._ssh_key_strays(),
             *self._rust_toolchain_strays(),
             *core.duplicate_strays(self._copies(path), Path.home()),
+            *self._skill_strays(kept_skills),
         ]
 
     def _app_strays(self) -> list[Stray]:

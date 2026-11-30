@@ -1,15 +1,17 @@
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 from pathlib import Path
-
-import pytest
 
 from src.python import bakefile
 
 
 def test_lint_fails_on_a_dotfile_entry_that_writes_a_secret(
-    bakebook: bakefile.MyBakebook, fake_repo: Path
+    bakebook: bakefile.MyBakebook,
+    fake_repo: Path,
+    failed_with: Callable[[str], AbstractContextManager[None]],
 ) -> None:
     (fake_repo / "mise.toml").write_text('[dotfiles."~/.netrc"]\nmode = "fnox"\n')
-    with pytest.raises(SystemExit, match=r"~/\.netrc"):
+    with failed_with(r"~/\.netrc"):
         bakebook._lint_secret_writers()
 
 

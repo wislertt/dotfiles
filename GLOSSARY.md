@@ -15,7 +15,7 @@ Run with `bake setup-dev`. The ritual that prepares a machine: installs what is 
 _Avoid_: Install, provision, init, bootstrap
 
 **Update**:
-Run with `bake update`, on demand. The ritual that upgrades what is already installed (tools, macOS apps) and applies macOS settings that changed. Setup installs, Update upgrades, and Apply does neither. Apply and Setup never remove; Update removes only old versions and caches it replaced.
+Run with `bake update`, on demand. The ritual that upgrades what is already installed (tools, macOS apps) and applies macOS settings that changed. Setup installs, Update upgrades, and Apply does neither. Apply never removes; Setup removes only a Global skill its previous install deployed and the lock no longer does; Update removes only old versions and caches it replaced.
 _Avoid_: Upgrade, refresh (Refresh is for secrets)
 
 **Tidy**:
@@ -23,7 +23,7 @@ Run with `bake tidy`, on demand and not one of the four times. Removes every Str
 _Avoid_: Clean (`bake clean` is for files in the repo), prune, dedupe
 
 **Stray**:
-Something installed on the machine that no declaration accounts for: not in a mise config, not in a Brewfile, and not on a keep list. A copy of a declared mise tool elsewhere on `PATH` (a Homebrew `jq` after `jq` moved to `mise.toml`) is one kind of Stray; system directories, mise shims and project virtualenvs are not. So is a GitHub signing key that has expired or never expires, other than this machine's own, any SSH key on the GitHub account (git uses HTTPS), and a numbered or dated Rust toolchain that no repo under the repos roots in `src/lib/tidy.toml` pins (the `stable`, `beta` and `nightly` channels never are).
+Something installed on the machine that no declaration accounts for: not in a mise config, not in a Brewfile, and not on a keep list. A copy of a declared mise tool elsewhere on `PATH` (a Homebrew `jq` after `jq` moved to `mise.toml`) is one kind of Stray; system directories, mise shims and project virtualenvs are not. So is a GitHub signing key that has expired or never expires, other than this machine's own, any SSH key on the GitHub account (git uses HTTPS), and a numbered or dated Rust toolchain that no repo under the repos roots in `src/lib/tidy.toml` pins (the `stable`, `beta` and `nightly` channels never are). In the skills folders, a broken link, or a `~/.claude/skills` link that names an undeclared skill (`skill-link`), an undeclared folder (`skill`) and a leftover `~/.apm` are Strays.
 _Avoid_: Orphan, leftover, junk
 
 **Keep list**:
@@ -75,12 +75,16 @@ _Avoid_: GPG key (ambiguous with keys added by hand), rotation (renewal keeps th
 ### Skills
 
 **Own skill**:
-A skill written by the owner of these dotfiles. Every Own skill is private: it lives in the private companion repo and installs from there the same way an Upstream skill installs from its source repo. Whether it is a Global skill or a Repo skill depends on who declares it, not on where it lives.
+A skill written by the owner of these dotfiles. Every Own skill is private: it lives in the private companion repo's `src/skills/<name>`. As a Global skill it is declared by name, never installed: Apply links it from the private checkout, so an edit takes effect at once and the submodule commit pins it. Another repo that declares it as a Repo skill installs it from the companion like an Upstream skill.
 _Avoid_: Custom skill, local skill
 
 **Upstream skill**:
-A skill written by someone else, installed from its source repo at a pinned version and never edited in place.
+A skill written by someone else, installed from its source repo at a pinned version and never edited in place. A declaration names one skill's folder (`owner/repo/path#<pin>`) or a whole Skill package (`owner/repo#<pin>`).
 _Avoid_: Third-party skill, vendored skill
+
+**Skill package**:
+A source repo declared whole, so it installs every skill its package lists (a Claude Code `plugin.json`, read by apm). Its skills are named only in the lock, and Apply, the Assert and Tidy go by those names.
+_Avoid_: Plugin (a Claude Code plugin is installed by Claude Code, not by apm), skill set
 
 **Global skill**:
 A skill useful in any repo, so it is installed once per machine and every agent sees it everywhere. Only these dotfiles (the public repo and its private companion) declare Global skills; any other repo declares Repo skills.
@@ -91,16 +95,16 @@ A skill tied to a stack, tool or domain that only some repos have, so each repo 
 _Avoid_: Project skill, local skill
 
 **Tool skill**:
-A Global skill that a tool installs and updates itself (Orca's skills), declared with its owner and a Skill visibility level but no source. The installer never touches it, it is never a Stray, and nothing fails when it is missing.
+A Global skill that a tool installs and updates itself (Orca's skills), declared by name and owner but no source. The installer never touches it, it is never a Stray, and nothing fails when it is missing.
 _Avoid_: Bundled skill, built-in skill
 
 **Skill manifest**:
-The declared list of skills, Upstream and Own, with their pins. The public one is in this repo; a private one in the private companion repo holds the Own skills and any Upstream skill that reveals an account or employer. A skill on disk that no manifest declares is a Stray.
+The declared list of skills installed from a source, with their pins. The public one is in this repo; a private one in the private companion repo holds any Upstream skill that reveals an account or employer. Global Own skills are not in it, since Apply links them from the checkout. A skill on disk that no manifest declares is a Stray.
 _Avoid_: Lock (the installer's own record), skill list
 
 **Skill visibility**:
-How much of a skill an agent offers, as one level per skill that holds in every agent: Shown (the model sees its name and description and may use it on its own), User-only (hidden from the model, but the user can still invoke it by name) or Off (not available at all, kept only for an unwanted skill that arrives inside a package that cannot be split). A skill no one wants is not declared, rather than declared Off.
-_Avoid_: Enabled, active, name-only
+How much of a skill an agent offers: Shown (the model sees its name and description and may use it on its own) or User-only (hidden from the model, but the user can still invoke it by name). It comes from the skill's own `SKILL.md` header (`disable-model-invocation: true` is User-only); dotfiles declare none. A skill no one wants is not declared.
+_Avoid_: Enabled, active, name-only, level
 
 ### Verification
 

@@ -1,0 +1,324 @@
+"""Skill declarations, shared by Global skills and Repo skills; names no bakelib and no installer CLI."""
+
+import difflib
+import hashlib
+import os
+import re
+import shutil
+from collections import Counter
+from collections.abc import Iterable, Mapping
+from dataclasses import asdict, dataclass
+from pathlib import Path, PurePosixPath
+from typing import Any
+from urllib.parse import urlsplit
+
+import yaml
+
+MANIFEST_FILE = "apm.yml"
+LOCK_FILE = "apm.lock.yaml"
+GITHUB = "github.com"
+TARGET = "agent-skills"
+AGENT_SKILLS = Path(".agents/skills")
+CLAUDE_SKILLS = Path(".claude/skills")
+OWN_SKILLS = PurePosixPath("src/skills")
+_AUDITED_SKILL = re.compile(rf"{re.escape(str(AGENT_SKILLS))}/([^/\s]+)")
+
+
+@dataclass(frozen=True)
+class GitSkill:
+    """A skill on a non-GitHub host: the shorthand would send it to github.com."""
+
+    git: str
+    path: str
+    ref: str
+
+
+type Source = str | GitSkill
+
+
+@dataclass(frozen=True)
+class Skill:
+    """One declared skill or package: a source with its pin (`owner/repo[/path]#<pin>` or `GitSkill.ref`)."""
+
+    source: Source
+
+    def __post_init__(self) -> None:
+        if isinstance(self.source, str):
+            path, _, pin = self.source.partition("#")
+            if not pin or len(PurePosixPath(path).parts) < 2:
+                raise ValueError(
+                    f"skill source {self.source!r} needs owner/repo[/path]#<pin>"
+                )
+        elif not self.source.ref:
+            raise ValueError(f"skill source {self.source.git!r} needs a ref")
+
+    @property
+    def is_package(self) -> bool:
+        """A whole repo (`owner/repo#<pin>`): it deploys each skill its package lists, named only in the lock."""
+        return (
+            isinstance(self.source, str)
+            and len(PurePosixPath(self.source.partition("#")[0]).parts) == 2
+        )
+
+    @property
+    def name(self) -> str:
+        if isinstance(self.source, GitSkill):
+            return PurePosixPath(self.source.path).name
+        return PurePosixPath(self.source.partition("#")[0]).name
+
+    def manifest_entry(self) -> str | dict[str, str]:
+        return self.source if isinstance(self.source, str) else asdict(self.source)
+
+
+@dataclass(frozen=True)
+class ToolSkill:
+    """A skill another tool installs and updates (Orca's): declared by name and owner so Setup and Tidy leave it to the tool."""
+
+    name: str
+    owner: str
+
+    def __post_init__(self) -> None:
+        if not self.name or not self.owner:
+            raise ValueError(f"tool skill {self.name!r} needs a name and an owner")
+
+
+@dataclass(frozen=True)
+class OwnSkill:
+    """An Own skill used as a Global skill: Apply links it from the private checkout's `src/skills/<name>`, never installed."""
+
+    name: str
+
+    def __post_init__(self) -> None:
+        if not self.name or "/" in self.name:
+            raise ValueError(f"own skill {self.name!r} needs a folder name")
+
+
+def _sort_key(entry: str | dict[str, str]) -> str:
+    return entry if isinstance(entry, str) else f"{entry['git']}/{entry['path']}"
+
+
+def manifest(skills: set[Skill]) -> dict[str, Any]:
+    """The installer's user manifest for these skills, deployed to the agent-skills target only."""
+    return {
+        "name": "global-skills",
+        "version": "0.0.0",
+        "targets": [TARGET],
+        "dependencies": {
+            "apm": sorted((s.manifest_entry() for s in skills), key=_sort_key)
+        },
+    }
+
+
+def manifest_text(skills: set[Skill]) -> str:
+    return yaml.safe_dump(manifest(skills), sort_keys=False)
+
+
+def write_manifest(apm_home: Path, skills: set[Skill]) -> Path:
+    apm_home.mkdir(parents=True, exist_ok=True)
+    path = apm_home / MANIFEST_FILE
+    path.write_text(manifest_text(skills))
+    return path
+
+
+type _Locked = tuple[str, str, str]
+
+
+def _declared(entry: str | dict[str, str]) -> _Locked:
+    if isinstance(entry, str):
+        path, _, pin = entry.partition("#")
+        return GITHUB, path, pin
+    url = urlsplit(entry["git"])
+    repo = url.path.strip("/").removesuffix(".git")
+    return url.hostname or "", f"{repo}/{entry['path']}", entry["ref"]
+
+
+def _locked(dep: dict[str, Any]) -> _Locked:
+    path = "/".join(filter(None, (dep.get("repo_url"), dep.get("virtual_path"))))
+    pin = dep.get("constraint") or dep.get("resolved_ref") or ""
+    return dep.get("host") or GITHUB, path, pin
+
+
+def source_repo(skill: Skill) -> str:
+    """The repo a skill comes from: `owner/repo` on GitHub, else `host/path/of/repo`."""
+    if isinstance(skill.source, GitSkill):
+        url = urlsplit(skill.source.git)
+        return f"{url.hostname}/{url.path.strip('/').removesuffix('.git')}"
+    return "/".join(PurePosixPath(skill.source.partition("#")[0]).parts[:2])
+
+
+def lock_matches(manifest: dict[str, Any], lock: dict[str, Any]) -> bool:
+    """True when the lock holds exactly the manifest's entries, each at its declared pin (offline)."""
+    entries = (manifest.get("dependencies") or {}).get("apm") or []
+    deps = lock.get("dependencies") or []
+    return Counter(map(_declared, entries)) == Counter(map(_locked, deps))
+
+
+def drift(apm_home: Path, declared: set[Skill]) -> str | None:
+    """Why the committed manifest or lock in apm_home is not what these declarations generate, if it is not."""
+    manifest_path = apm_home / MANIFEST_FILE
+    lock = apm_home / LOCK_FILE
+    generated = manifest_text(declared)
+    if not manifest_path.is_file() or manifest_path.read_text() != generated:
+        return f"{manifest_path} differs from the declared Global skills"
+    if not lock.is_file() or not lock_matches(
+        yaml.safe_load(generated), yaml.safe_load(lock.read_text()) or {}
+    ):
+        return f"{lock} does not match {manifest_path.name}"
+    return None
+
+
+def deployed_skills(lock: Path) -> set[str]:
+    """Names of the skill folders the lock deploys to ~/.agents/skills; none without a lock."""
+    if not lock.is_file():
+        return set()
+    deps = (yaml.safe_load(lock.read_text()) or {}).get("dependencies") or []
+    return {
+        parts[len(AGENT_SKILLS.parts)]
+        for dep in deps
+        for f in dep.get("deployed_files") or []
+        if (parts := PurePosixPath(f).parts)[: len(AGENT_SKILLS.parts)]
+        == AGENT_SKILLS.parts
+        and len(parts) > len(AGENT_SKILLS.parts)
+    }
+
+
+def _state_dir() -> Path:
+    state = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local/state")
+    return Path(state) / "dotfiles"
+
+
+def disposable_apm_home() -> Path:
+    return _state_dir() / "apm"
+
+
+def deployed_record() -> Path:
+    """Where Setup records the skill folders its last install deployed, private companion or not."""
+    return _state_dir() / "skills" / "deployed.txt"
+
+
+def read_deployed(record: Path) -> set[str]:
+    return set(record.read_text().split()) if record.is_file() else set()
+
+
+def write_deployed(record: Path, names: set[str]) -> None:
+    record.parent.mkdir(parents=True, exist_ok=True)
+    record.write_text("".join(f"{name}\n" for name in sorted(names)))
+
+
+def remove_dropped(home: Path, previous: set[str], current: set[str]) -> list[str]:
+    """Deletes each skill folder the previous install deployed and the current one doesn't, with its Claude link."""
+    dropped = sorted(previous - current)
+    for name in dropped:
+        folder = home / AGENT_SKILLS / name
+        if folder.is_symlink() or folder.is_file():
+            folder.unlink()
+        elif folder.is_dir():
+            shutil.rmtree(folder)
+        link = home / CLAUDE_SKILLS / name
+        # only the link Apply made; anything else there is not ours
+        if link.is_symlink() and link.readlink() == Path(
+            os.path.relpath(folder, link.parent)
+        ):
+            link.unlink()
+    return dropped
+
+
+def link_for_claude(home: Path, name: str) -> bool:
+    """Links ~/.claude/skills/<name> into ~/.agents/skills/<name>; False when something else is there."""
+    link = home / CLAUDE_SKILLS / name
+    target = Path(os.path.relpath(home / AGENT_SKILLS / name, link.parent))
+    if link.is_symlink() and link.readlink() == target:
+        return True
+    if link.is_symlink() or link.exists():
+        return False
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(target, target_is_directory=True)
+    return True
+
+
+def claude_link_failure(home: Path, name: str) -> str | None:
+    """Why ~/.claude/skills/<name> is not a link that resolves to the installed skill, if it is not."""
+    link = home / CLAUDE_SKILLS / name
+    if not link.exists():
+        return f"~/{CLAUDE_SKILLS / name} does not resolve"
+    # a real folder there is a second copy agents read instead of the installed one
+    if (
+        not link.is_symlink()
+        or link.resolve() != (home / AGENT_SKILLS / name).resolve()
+    ):
+        return f"~/{CLAUDE_SKILLS / name} is not a link to ~/{AGENT_SKILLS / name}"
+    return None
+
+
+def orphan_links(
+    home: Path, known: set[str], tool_owned: Iterable[str] = ()
+) -> list[Path]:
+    """Skill links that are broken in either folder, or in ~/.claude/skills name an undeclared skill; never a tool's."""
+    owned = set(tool_owned)
+    return [
+        entry
+        for where in (AGENT_SKILLS, CLAUDE_SKILLS)
+        if (home / where).is_dir()
+        for entry in sorted((home / where).iterdir())
+        if entry.name not in owned
+        and entry.is_symlink()
+        and (not entry.exists() or (where == CLAUDE_SKILLS and entry.name not in known))
+    ]
+
+
+def link_own(home: Path, name: str, folder: Path) -> bool:
+    """Links ~/.agents/skills/<name> to the Own skill's folder in the checkout; False when something else is there."""
+    link = home / AGENT_SKILLS / name
+    if link.is_symlink() and link.readlink() == folder:
+        return True
+    if link.is_symlink() or link.exists():
+        return False
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(folder, target_is_directory=True)
+    return True
+
+
+def shown(path: Path, home: Path) -> str:
+    """A path as the owner reads it: `~/...` under home."""
+    return f"~/{path.relative_to(home)}" if path.is_relative_to(home) else str(path)
+
+
+def _text(path: Path) -> str:
+    data = path.read_bytes()
+    try:
+        return data.decode()
+    except UnicodeDecodeError:
+        return f"binary file sha256:{hashlib.sha256(data).hexdigest()}\n"
+
+
+def snapshot(home: Path, apm_home: Path, names: Iterable[str]) -> dict[str, str]:
+    """The lock and every file of these skills in ~/.agents/skills, by displayed path, to diff across an update."""
+    files = [apm_home / LOCK_FILE] + [
+        f
+        for name in names
+        if (folder := home / AGENT_SKILLS / name).is_dir()
+        for f in folder.rglob("*")
+        if f.is_file()
+    ]
+    return {shown(f, home): _text(f) for f in files if f.is_file()}
+
+
+def diff(before: Mapping[str, str], after: Mapping[str, str]) -> str:
+    """A unified diff per changed file; a file that appears or goes diffs against nothing."""
+    return "".join(
+        "".join(
+            difflib.unified_diff(
+                before.get(path, "").splitlines(keepends=True),
+                after.get(path, "").splitlines(keepends=True),
+                path if path in before else "/dev/null",
+                path if path in after else "/dev/null",
+            )
+        )
+        for path in sorted(before.keys() | after.keys())
+        if before.get(path) != after.get(path)
+    )
+
+
+def skills_in_audit(output: str) -> list[str]:
+    """The skill folders an installer audit report names, sorted, each once."""
+    return sorted(set(_AUDITED_SKILL.findall(output)))

@@ -3,13 +3,13 @@ import os
 import re
 import shlex
 import tomllib
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from src.python.core import machines, signing
+from src.python.core import machines, signing, skills
 
 
 @dataclass(frozen=True)
@@ -39,6 +39,7 @@ SOURCES: tuple[tuple[str, tuple[str, ...], str | None], ...] = (
     ("Copies of mise tools", ("duplicate",), "mise"),
     ("GitHub signing keys", ("signing-key",), "gh"),
     ("GitHub SSH keys", ("ssh-key",), "gh"),
+    ("Skills", ("skill-link", "skill", "apm"), None),
 )
 
 # most machines have no Rust, so its absence is not worth a line
@@ -65,6 +66,8 @@ NEEDS_YOU = {
     "app": "not installed by a cask: put it in a Brewfile or keep it",
     "duplicate": "uninstall it with the manager that owns the folder",
     "signing-key": "never expires, so it may have been added by hand",
+    "skill": "declared nowhere: declare it, keep it or remove it",
+    "apm": "a manual apm -g without APM_HOME installed here",
     "ssh-key": "git uses HTTPS, so a GitHub SSH key is unused unless you keep it",
 }
 
@@ -181,10 +184,6 @@ HOME_LEFTOVERS = (
 SYSTEM_LEFTOVERS = (Path("/usr/local/go"),)
 
 
-def _show(path: Path, home: Path) -> str:
-    return f"~/{path.relative_to(home)}" if path.is_relative_to(home) else str(path)
-
-
 def _by_hand(*cmd: str | Path) -> str:
     return shlex.join(map(str, cmd))
 
@@ -203,7 +202,7 @@ def filesystem_strays(
         strays += [
             Stray(
                 "dead-link",
-                _show(link, home),
+                skills.shown(link, home),
                 remove=(("rm", str(link)),) if writable else (),
                 manual=None if writable else _by_hand("sudo", "rm", link),
             )
@@ -216,7 +215,7 @@ def filesystem_strays(
             strays.append(
                 Stray(
                     "leftover",
-                    _show(folder, home),
+                    skills.shown(folder, home),
                     # read-only caches (conda, module caches) otherwise stop the removal halfway
                     remove=(
                         ("chmod", "-R", "u+w", str(folder)),
@@ -296,7 +295,7 @@ def other_copies(
 
 def duplicate_strays(copies: Iterable[Copy], home: Path) -> list[Stray]:
     # the path names the manager that owns it; removing the copy is the owner's call
-    return [Stray("duplicate", _show(c.path, home)) for c in copies]
+    return [Stray("duplicate", skills.shown(c.path, home)) for c in copies]
 
 
 def _strings(value: object) -> list[str]:
@@ -482,4 +481,48 @@ def ssh_key_strays(listing: str) -> list[Stray]:
         )
         for page in json.loads(listing or "[]")
         for key in page
+    ]
+
+
+def skill_strays(
+    home: Path,
+    declared: set[str],
+    kept: set[str],
+    apm_home: Path,
+    tool_owned: Collection[str] = (),
+) -> list[Stray]:
+    """Skill links that are broken, or Claude ones naming an undeclared skill, which Tidy removes; undeclared skill folders and apm's default folder, which it only names. A tool's skills are its own, never Strays."""
+    known = declared | kept
+    orphans = skills.orphan_links(home, known, tool_owned)
+    links = [Stray("skill-link", p.name, remove=(("rm", str(p)),)) for p in orphans]
+    folders: dict[str, list[Path]] = {}
+    for where in (skills.AGENT_SKILLS, skills.CLAUDE_SKILLS):
+        if not (home / where).is_dir():
+            continue
+        for entry in sorted((home / where).iterdir()):
+            if (
+                entry.name not in tool_owned
+                and entry not in orphans
+                and entry.is_dir()
+                and entry.name not in known
+            ):
+                folders.setdefault(entry.name, []).append(entry)
+    # a draft or a synced skill may be the only copy, so bake never deletes one
+    return [
+        *links,
+        *(
+            Stray("skill", name, manual=_by_hand("rm", "-rf", *paths))
+            for name, paths in sorted(folders.items())
+        ),
+        *(
+            [
+                Stray(
+                    "apm",
+                    skills.shown(default, home),
+                    manual=_by_hand("rm", "-rf", default),
+                )
+            ]
+            if (default := home / ".apm").exists() and default != apm_home
+            else []
+        ),
     ]

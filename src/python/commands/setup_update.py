@@ -1,13 +1,16 @@
 import os
 import shutil
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import typer
 from bake import Context, console
 from bake.utils.settings import PlatformType
 from bakelib.space import SubmodulesUtils
 
+from src.python.commands.apply import ApplyMixin
+from src.python.commands.global_skills import GlobalSkillsMixin
+from src.python.commands.machine import MachineMixin
+from src.python.commands.macos_settings import MacosSettingsMixin
 from src.python.core import brewfiles, repo, signing
 
 
@@ -33,15 +36,9 @@ def _brew_env() -> dict[str, str]:
     return env
 
 
-class SetupUpdateMixin(SubmodulesUtils):
-    if TYPE_CHECKING:
-        # ApplyMixin, MacosSettingsMixin and MachineMixin provide them in the bakebook
-        def _apply(self) -> None: ...
-        def _macos_settings(self, platform: PlatformType) -> None: ...
-        def _roles(self) -> list[str]: ...
-        def _machine_name(self) -> str: ...
-        def _name_this_machine(self) -> str: ...
-
+class SetupUpdateMixin(
+    ApplyMixin, MacosSettingsMixin, GlobalSkillsMixin, MachineMixin, SubmodulesUtils
+):
     def _brew_bundle(self, platform: PlatformType, verb: str) -> None:
         if platform != "macos":
             return
@@ -153,6 +150,8 @@ class SetupUpdateMixin(SubmodulesUtils):
 
     def _setup_dotfiles(self) -> None:
         """This repo's own Setup steps, in order, after bakelib's."""
+        # after mise tools so apm exists, before Apply so its links have targets
+        self._install_global_skills()
         # before the key, so the assert runs once the age key and token exist
         self._apply()
         if self.ctx.dry_run:
@@ -162,6 +161,8 @@ class SetupUpdateMixin(SubmodulesUtils):
 
     def _update_dotfiles(self) -> None:
         """This repo's own Update steps, in order, after bakelib's."""
+        # after the tool upgrades, so the newest apm moves the pins
+        self._update_global_skills()
         if self.ctx.dry_run:
             return
         name = self._machine_name()
