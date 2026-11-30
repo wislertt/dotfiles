@@ -10,7 +10,7 @@ import typer
 import yaml
 from bakelib import BaseSpace
 
-from src.python.commands.repo_skills import RepoSkillsMixin
+from src.python.commands.poc.repo_skills import RepoSkillsMixin
 from src.python.core.skills import GitSkill, Level, Skill
 from tests.unit.conftest import FakeCtx
 

@@ -9,8 +9,10 @@ import yaml
 from bake import GroupKwargs, command, console
 from bakelib import BaseSpace
 
-from src.python.core import repo_skills, skills
+from src.python.core import skills
+from src.python.core.poc import repo_skills
 
+# PoC: nothing composes it; it moves to bakelib when a repo first needs Repo skills
 SKILLS_GROUP = "skills"
 REVIEW_PATHS = (
     skills.MANIFEST_FILE,

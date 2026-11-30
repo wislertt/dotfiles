@@ -1,10 +1,10 @@
 import ast
 from pathlib import Path
 
-from src.python.commands import repo_skills
+from src.python.commands.poc import repo_skills
 
 # it moves to bakelib with the shared skills core, so it may import nothing else of dotfiles
-PORTABLE = {"src.python.core.skills", "src.python.core.repo_skills"}
+PORTABLE = {"src.python.core.skills", "src.python.core.poc.repo_skills"}
 
 
 def _first_party_imports(path: Path) -> set[str]:
@@ -18,7 +18,7 @@ def _first_party_imports(path: Path) -> set[str]:
 
 
 def test_the_repo_skills_mixin_depends_only_on_the_shared_skills_core() -> None:
-    core = Path(repo_skills.__file__).parents[1] / "core"
+    core = Path(repo_skills.__file__).parents[2] / "core"
     assert _first_party_imports(Path(repo_skills.__file__)) <= PORTABLE
-    assert _first_party_imports(core / "repo_skills.py") <= PORTABLE
+    assert _first_party_imports(core / "poc" / "repo_skills.py") <= PORTABLE
     assert _first_party_imports(core / "skills.py") <= PORTABLE

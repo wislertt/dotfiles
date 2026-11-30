@@ -3,7 +3,7 @@ from pathlib import Path
 
 import yaml
 
-from src.python.core import repo_skills
+from src.python.core.poc import repo_skills
 from src.python.core.skills import GitSkill, Level, Skill
 
 GRILLING = Skill("mattpocock/skills/skills/productivity/grilling#^1.3.0", Level.SHOWN)
