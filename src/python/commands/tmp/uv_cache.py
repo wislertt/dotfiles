@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Any
 
 from bake import command, console
-from bakelib.space import BaseSpace
+from bakelib import BaseSpace
 
 from src.python.core.tmp import uv_cache as core
 

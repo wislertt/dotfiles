@@ -11,7 +11,7 @@ from bakelib import BaseSpace
 
 from src.python.commands.poc.repo_skills import RepoSkillsMixin
 from src.python.core.skills import GitSkill, Skill
-from tests.unit.conftest import FakeCtx
+from tests.unit.conftest import FakeCtx, run_steps
 
 GRILLING = Skill("mattpocock/skills/skills/productivity/grilling#^1.3.0")
 ON_GITLAB = Skill(
@@ -272,20 +272,23 @@ def test_outdated_lists_newer_versions_and_never_fails(
 
 
 @pytest.mark.parametrize(
-    ("hook", "step"),
+    ("command", "name", "step"),
     [
-        ("_setup_project", ["apm", "install"]),
-        ("_update_project", ["apm", "update", "--yes"]),
+        ("setup-dev", "repo-skills-sync", ["apm", "install"]),
+        ("update", "repo-skills-update", ["apm", "update", "--yes"]),
     ],
 )
-def test_setup_syncs_and_update_updates_after_the_base_step(
-    book: RepoBook, fake_ctx: FakeCtx, hook: str, step: list[str]
+def test_setup_syncs_and_update_updates_after_the_base_steps(
+    book: RepoBook, fake_ctx: FakeCtx, command: str, name: str, step: list[str]
 ) -> None:
-    with patch.object(
-        BaseSpace, hook, side_effect=lambda: fake_ctx.commands.append(["base"])
-    ):
-        getattr(book, hook)()
-    assert fake_ctx.commands[0] == ["base"]
+    steps = (
+        book._get_setup_dev_steps()
+        if command == "setup-dev"
+        else book._get_update_steps()
+    )
+    project = [batch for batch in steps.run_order() if steps[batch[0]].at == "project"]
+    assert project[-1] == (name,)
+    run_steps(steps, name)
     assert _apm(fake_ctx)[0] == step
 
 
@@ -294,16 +297,15 @@ def test_lint_runs_the_offline_check_on_a_synced_repo(
 ) -> None:
     book.repo_skills_sync()
     fake_ctx.commands.clear()
-    with patch.object(BaseSpace, "_lint_fast"):
-        book._lint_fast()
+    run_steps(book._get_lint_steps(), "repo-skills-check")
     assert _apm(fake_ctx) == [AUDIT]
 
 
 def test_lint_fails_on_a_repo_that_was_never_synced(
     book: RepoBook, fake_ctx: FakeCtx
 ) -> None:
-    with patch.object(BaseSpace, "_lint_fast"), pytest.raises(typer.Exit):
-        book._lint_fast()
+    with pytest.raises(typer.Exit):
+        run_steps(book._get_lint_steps(), "repo-skills-check")
     assert _apm(fake_ctx) == []
 
 

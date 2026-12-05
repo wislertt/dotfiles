@@ -52,9 +52,30 @@ export GITHUB_TOKEN="$(gh auth token 2>/dev/null)"
 
 ##### Per-project: depends on the directory the shell starts in #####
 
-# python: activate the project venv
-[ -f .venv/bin/activate ] && source .venv/bin/activate
-
 # rust: run freshly built binaries by name
 [ -d target/debug ] && export PATH="./target/debug:$PATH"
 [ -d target/release ] && export PATH="./target/release:$PATH"
+
+##### Per-directory: follows cd #####
+
+# python: before each prompt, activate the nearest .venv up from the current directory, so it follows cd and a recreated venv
+_venv_follow() {
+    local dir=$PWD venv=
+    while [[ $dir != / ]]; do
+        [[ -f $dir/.venv/bin/activate ]] && { venv=$dir/.venv; break }
+        dir=${dir:h}
+    done
+    [[ $VIRTUAL_ENV == "$venv" ]] && return
+    if [[ -n $VIRTUAL_ENV ]]; then
+        # a venv activated by hand, or inherited from a parent process, is left alone
+        [[ $VIRTUAL_ENV == "$_VENV_FOLLOWED" ]] && (( $+functions[deactivate] )) || return
+        deactivate
+    fi
+    unset _VENV_FOLLOWED
+    [[ -n $venv ]] || return
+    source $venv/bin/activate
+    _VENV_FOLLOWED=$VIRTUAL_ENV
+}
+autoload -Uz add-zsh-hook
+add-zsh-hook precmd _venv_follow
+_venv_follow

@@ -6,7 +6,22 @@ from bake.utils.settings import PlatformType
 
 from src.python import bakefile
 from src.python.commands import setup_update
-from tests.unit.conftest import FakeCtx
+from tests.unit.conftest import FakeCtx, run_steps
+
+
+def _run(
+    bakebook: bakefile.MyBakebook,
+    fake_ctx: FakeCtx,
+    command: str = "setup-dev",
+    platform: PlatformType = "macos",
+) -> None:
+    fake_ctx.platform = platform
+    steps = (
+        bakebook._get_setup_dev_steps()
+        if command == "setup-dev"
+        else bakebook._get_update_steps()
+    )
+    run_steps(steps, "macos-settings")
 
 
 @pytest.fixture(autouse=True)
@@ -36,12 +51,12 @@ def scripts(fake_repo: Path) -> Path:
     return fake_repo
 
 
-@pytest.mark.parametrize("step", ["_setup_platform_tools", "_update_platform_tools"])
+@pytest.mark.parametrize("command", ["setup-dev", "update"])
 def test_each_settings_script_runs_public_then_private_on_macos(
-    bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, scripts: Path, step: str
+    bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, scripts: Path, command: str
 ) -> None:
     del scripts
-    getattr(bakebook, step)("macos")
+    _run(bakebook, fake_ctx, command)
     assert _ran(fake_ctx) == ["dock.sh", "keyboard.sh", "trackpad.sh"]
 
 
@@ -49,19 +64,19 @@ def test_an_unchanged_script_does_not_run_again(
     bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, scripts: Path
 ) -> None:
     del scripts
-    bakebook._setup_platform_tools("macos")
+    _run(bakebook, fake_ctx)
     fake_ctx.commands.clear()
-    bakebook._update_platform_tools("macos")
+    _run(bakebook, fake_ctx, "update")
     assert _ran(fake_ctx) == []
 
 
 def test_only_a_changed_script_runs_again(
     bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, scripts: Path
 ) -> None:
-    bakebook._setup_platform_tools("macos")
+    _run(bakebook, fake_ctx)
     fake_ctx.commands.clear()
     _script(scripts, "trackpad.sh", "defaults write x y -bool true\n", private=True)
-    bakebook._setup_platform_tools("macos")
+    _run(bakebook, fake_ctx)
     assert _ran(fake_ctx) == ["trackpad.sh"]
 
 
@@ -71,10 +86,10 @@ def test_a_failed_script_runs_again_next_time(
     dock = _script(fake_repo, "dock.sh")
     fake_ctx.failing.add(f"bash {dock}")
     with pytest.raises(typer.Exit):
-        bakebook._setup_platform_tools("macos")
+        _run(bakebook, fake_ctx)
     fake_ctx.failing.clear()
     fake_ctx.commands.clear()
-    bakebook._setup_platform_tools("macos")
+    _run(bakebook, fake_ctx)
     assert _ran(fake_ctx) == ["dock.sh"]
 
 
@@ -86,7 +101,7 @@ def test_no_settings_script_runs_off_macos(
     platform: PlatformType,
 ) -> None:
     del scripts
-    bakebook._setup_platform_tools(platform)
+    _run(bakebook, fake_ctx, platform=platform)
     assert _ran(fake_ctx) == []
 
 
@@ -95,5 +110,5 @@ def test_files_that_are_not_shell_scripts_are_ignored(
 ) -> None:
     _script(fake_repo, "dock.sh")
     _script(fake_repo, "README.md")
-    bakebook._setup_platform_tools("macos")
+    _run(bakebook, fake_ctx)
     assert _ran(fake_ctx) == ["dock.sh"]

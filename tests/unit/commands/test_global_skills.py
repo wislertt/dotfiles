@@ -13,7 +13,7 @@ from src.python.commands import global_skills, machine, private_skills
 from src.python.commands.public_skills import PublicSkillsMixin
 from src.python.core import repo, signing, skills
 from src.python.core.skills import GitSkill, OwnSkill, Skill, ToolSkill
-from tests.unit.conftest import FakeCtx
+from tests.unit.conftest import FakeCtx, run_steps
 
 GRILLING = Skill("mattpocock/skills/skills/productivity/grilling#^1.3.0")
 ON_GITLAB = Skill(
@@ -47,6 +47,14 @@ def home(
         yield home
 
 
+def _setup(bakebook: bakefile.MyBakebook) -> None:
+    run_steps(bakebook._get_setup_dev_steps(), "global-skills", "apply", "signing-key")
+
+
+def _update(bakebook: bakefile.MyBakebook) -> None:
+    run_steps(bakebook._get_update_steps(), "global-skills", "signing-key")
+
+
 def _apm_home(home: Path) -> Path:
     return home / ".local" / "state" / "dotfiles" / "apm"
 
@@ -62,7 +70,7 @@ def _apm_runs(fake_ctx: FakeCtx) -> list[tuple[list[str], dict[str, str]]]:
 def test_setup_installs_global_skills_with_apm_home_before_apply(
     bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, home: Path
 ) -> None:
-    bakebook._setup_dotfiles()
+    _setup(bakebook)
     assert _apm_runs(fake_ctx) == [
         (["apm", "install", "-g"], {"APM_HOME": str(_apm_home(home))})
     ]
@@ -73,7 +81,7 @@ def test_setup_installs_global_skills_with_apm_home_before_apply(
 def test_setup_writes_the_manifest_from_the_declarations(
     bakebook: bakefile.MyBakebook, home: Path
 ) -> None:
-    bakebook._setup_dotfiles()
+    _setup(bakebook)
     manifest = yaml.safe_load((_apm_home(home) / "apm.yml").read_text())
     assert manifest["targets"] == ["agent-skills"]
     assert manifest["dependencies"]["apm"] == [
@@ -123,7 +131,7 @@ def test_bake_never_runs_apm_runtime_setup(
     bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, home: Path
 ) -> None:
     del home
-    bakebook._setup_dotfiles()
+    _setup(bakebook)
     assert not [c for c, _ in _apm_runs(fake_ctx) if "runtime" in c]
 
 
@@ -195,7 +203,7 @@ def test_with_private_setup_installs_exactly_what_the_lock_says(
     bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, private_apm: Path
 ) -> None:
     _commit(private_apm, CURRENT, [GRILLING_LOCKED, TIDY_LOCKED])
-    bakebook._setup_dotfiles()
+    _setup(bakebook)
     assert _apm_runs(fake_ctx) == [
         (["apm", "install", "-g", "--frozen"], {"APM_HOME": str(private_apm)})
     ]
@@ -206,7 +214,7 @@ def test_with_private_a_dropped_declaration_is_relocked_and_removed(
 ) -> None:
     tdd = "mattpocock/skills/skills/engineering/tdd#main"
     _commit(private_apm, [*CURRENT, tdd], [GRILLING_LOCKED, TIDY_LOCKED, TDD_LOCKED])
-    bakebook._setup_dotfiles()
+    _setup(bakebook)
     # --frozen keeps a package the lock still holds; only a plain install drops it from the lock
     assert _apm_runs(fake_ctx) == [
         (["apm", "install", "-g"], {"APM_HOME": str(private_apm)})
@@ -218,7 +226,7 @@ def test_with_private_a_dropped_declaration_is_relocked_and_removed(
 def test_with_private_and_no_lock_yet_setup_writes_the_manifest_there_and_locks(
     bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, private_apm: Path, home: Path
 ) -> None:
-    bakebook._setup_dotfiles()
+    _setup(bakebook)
     assert _apm_runs(fake_ctx) == [
         (["apm", "install", "-g"], {"APM_HOME": str(private_apm)})
     ]
@@ -277,15 +285,8 @@ def test_lint_runs_the_global_skills_check(
     failed_with: Callable[[str], AbstractContextManager[None]],
 ) -> None:
     del private_apm
-    with (
-        patch("bakelib.space.PythonSpace._lint_fast"),
-        patch.object(bakefile.MyBakebook, "_lint_shell"),
-        patch.object(bakefile.MyBakebook, "_assert_global_fnox_empty"),
-        patch.object(bakefile.MyBakebook, "_lint_brewfiles"),
-        patch.object(bakefile.MyBakebook, "_lint_secret_writers"),
-        failed_with("apm.yml"),
-    ):
-        bakebook._lint_fast()
+    with failed_with("apm.yml"):
+        run_steps(bakebook._get_lint_steps(), "global-skills")
 
 
 def test_the_private_mixin_adds_its_declarations_to_the_public_ones(
@@ -364,7 +365,7 @@ def tool_skills(home: Path) -> Iterator[Path]:
 def test_setup_leaves_tool_skills_out_of_the_manifest(
     bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, tool_skills: Path
 ) -> None:
-    bakebook._setup_dotfiles()
+    _setup(bakebook)
     manifest = (_apm_home(tool_skills) / "apm.yml").read_text()
     assert "orca" not in manifest and "orchestration" not in manifest
     assert [c for c, _ in _apm_runs(fake_ctx)] == [["apm", "install", "-g"]]
@@ -422,14 +423,14 @@ def test_with_private_setup_removes_a_skill_the_pulled_lock_no_longer_deploys(
     )
     for name in ("grilling", "tdd"):
         _install(home, name)
-    bakebook._setup_dotfiles()
+    _setup(bakebook)
     # another machine dropped tdd and committed; this one pulls the new lock
     _commit(
         private_apm,
         CURRENT,
         [_deployed(GRILLING_LOCKED, "grilling"), _deployed(TIDY_LOCKED, "tidy")],
     )
-    bakebook._setup_dotfiles()
+    _setup(bakebook)
     assert _skill_entries(home, ".agents/skills") == ["grilling"]
     assert "tdd" not in _skill_entries(home, ".claude/skills")
     assert (home / ".claude/skills/grilling").is_symlink()
@@ -440,9 +441,9 @@ def test_setup_never_deletes_a_skill_folder_no_install_deployed(
 ) -> None:
     _commit(private_apm, CURRENT, [_deployed(GRILLING_LOCKED, "grilling")])
     _install(home, "draft")
-    bakebook._setup_dotfiles()
+    _setup(bakebook)
     _commit(private_apm, CURRENT, [_deployed(TIDY_LOCKED, "tidy")])
-    bakebook._setup_dotfiles()
+    _setup(bakebook)
     assert "draft" in _skill_entries(home, ".agents/skills")
     assert not (home / ".claude/skills/draft").is_symlink()
 
@@ -508,9 +509,9 @@ def test_without_private_setup_removes_a_skill_the_install_no_longer_deploys(
     for name in ("grilling", "tdd"):
         _install(home, name)
     with patch.object(fake_ctx, "run", side_effect=install):
-        bakebook._setup_dotfiles()
+        _setup(bakebook)
         deployed[0] = [_deployed(GRILLING_LOCKED, "grilling")]
-        bakebook._setup_dotfiles()
+        _setup(bakebook)
     assert _skill_entries(home, ".agents/skills") == ["grilling"]
     assert "tdd" not in _skill_entries(home, ".claude/skills")
 
@@ -519,11 +520,11 @@ def test_setup_leaves_a_dropped_skill_name_that_claude_holds_as_something_else(
     bakebook: bakefile.MyBakebook, private_apm: Path, home: Path
 ) -> None:
     _commit(private_apm, CURRENT, [_deployed(TDD_LOCKED, "tdd")])
-    bakebook._setup_dotfiles()
+    _setup(bakebook)
     (home / ".claude/skills/tdd").unlink()
     (home / ".claude/skills/tdd").mkdir()
     _commit(private_apm, CURRENT, [_deployed(GRILLING_LOCKED, "grilling")])
-    bakebook._setup_dotfiles()
+    _setup(bakebook)
     assert (home / ".claude/skills/tdd").is_dir()
 
 
@@ -532,7 +533,7 @@ def test_apply_never_removes_a_skill_the_lock_dropped(
 ) -> None:
     _commit(private_apm, CURRENT, [_deployed(TDD_LOCKED, "tdd")])
     _install(home, "tdd")
-    bakebook._setup_dotfiles()
+    _setup(bakebook)
     _commit(private_apm, CURRENT, [_deployed(GRILLING_LOCKED, "grilling")])
     bakebook._apply()
     assert _skill_entries(home, ".agents/skills") == ["tdd"]
@@ -561,7 +562,7 @@ def declared(own_folder: Path) -> Iterator[None]:
 def test_an_own_skill_is_never_in_the_manifest(
     bakebook: bakefile.MyBakebook, private_apm: Path, declared: None
 ) -> None:
-    bakebook._setup_dotfiles()
+    _setup(bakebook)
     manifest = yaml.safe_load((private_apm / "apm.yml").read_text())
     assert "drafting" not in json.dumps(manifest)
 
@@ -630,7 +631,7 @@ def test_setup_leaves_a_link_bake_did_not_make(
     link = home / ".agents/skills/grilling"
     link.parent.mkdir(parents=True)
     link.symlink_to(elsewhere)
-    bakebook._setup_dotfiles()
+    _setup(bakebook)
     assert link.readlink() == elsewhere
 
 
@@ -654,10 +655,10 @@ def test_setup_replaces_a_copy_apm_installed_with_the_own_link(
         ],
     )
     _install(home, "drafting")
-    bakebook._setup_dotfiles()
+    _setup(bakebook)
     _commit(private_apm, CURRENT, [_deployed(GRILLING_LOCKED, "grilling")])
     with patch.object(bakefile.MyBakebook, "_get_own_skills", return_value={DRAFTING}):
-        bakebook._setup_dotfiles()
+        _setup(bakebook)
     assert (home / ".agents/skills/drafting").readlink() == own_folder
     assert (home / ".claude/skills/drafting/SKILL.md").is_file()
 
@@ -674,7 +675,7 @@ def test_setup_does_not_remove_an_own_link_as_a_dropped_skill(
     skills.write_deployed(skills.deployed_record(), {"grilling", "drafting"})
     bakebook._apply()
     with patch.object(global_skills, "console") as console:
-        bakebook._setup_dotfiles()
+        _setup(bakebook)
     assert (home / ".agents/skills/drafting").readlink() == own_folder
     warned = " ".join(c.args[0] for c in console.warning.call_args_list)
     assert "Removed skill drafting" not in warned
@@ -687,7 +688,7 @@ def test_setup_never_removes_a_tool_skill_the_lock_once_deployed(
     _install(tool_skills, "orca-cli")
     # an earlier install deployed orca-cli; it is now declared as Orca's
     skills.write_deployed(skills.deployed_record(), {"grilling", "orca-cli"})
-    bakebook._setup_dotfiles()
+    _setup(bakebook)
     assert (tool_skills / ".agents/skills/orca-cli/SKILL.md").is_file()
     assert (tool_skills / ".claude/skills/orca-cli").is_symlink()
 
@@ -695,7 +696,7 @@ def test_setup_never_removes_a_tool_skill_the_lock_once_deployed(
 def test_update_moves_every_pin_with_apm_home(
     bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, home: Path
 ) -> None:
-    bakebook._update_dotfiles()
+    _update(bakebook)
     assert _apm_runs(fake_ctx) == [
         (["apm", "update", "-g", "--yes"], {"APM_HOME": str(_apm_home(home))})
     ]
@@ -705,7 +706,7 @@ def test_with_private_update_moves_the_committed_lock(
     bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, private_apm: Path
 ) -> None:
     _commit(private_apm, CURRENT, [GRILLING_LOCKED, TIDY_LOCKED])
-    bakebook._update_dotfiles()
+    _update(bakebook)
     assert _apm_runs(fake_ctx) == [
         (["apm", "update", "-g", "--yes"], {"APM_HOME": str(private_apm)})
     ]
@@ -735,7 +736,7 @@ def test_update_prints_the_diff_of_the_lock_and_skill_files(
         return run(cmd, **kwargs)
 
     with patch.object(fake_ctx, "run", side_effect=upstream_moved):
-        bakebook._update_dotfiles()
+        _update(bakebook)
     out = capsys.readouterr().out
     assert "-  resolved_ref: v1.3.2\n+  resolved_ref: v1.4.0" in out
     assert "--- ~/.agents/skills/grilling/SKILL.md" in out
@@ -750,7 +751,7 @@ def test_update_says_so_when_no_skill_changed(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     _commit(private_apm, CURRENT, [GRILLING_LOCKED, TIDY_LOCKED])
-    bakebook._update_dotfiles()
+    _update(bakebook)
     assert "Global skills unchanged" in capsys.readouterr().out
 
 
@@ -758,7 +759,7 @@ def test_setup_never_moves_a_pin(
     bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, private_apm: Path
 ) -> None:
     _commit(private_apm, CURRENT, [GRILLING_LOCKED, TIDY_LOCKED])
-    bakebook._setup_dotfiles()
+    _setup(bakebook)
     assert [c for c, _ in _apm_runs(fake_ctx) if "update" in c] == []
 
 
