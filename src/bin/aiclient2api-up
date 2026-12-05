@@ -28,7 +28,7 @@ if [[ "${current_key_id}" != "${key_id}" ]]; then
 fi
 
 running="$(docker inspect -f '{{.State.Running}}' "${container}" 2>/dev/null || true)"
-if [[ "${running}" = "true" ]]; then
+if [[ "${running}" == "true" ]]; then
     exit 0
 fi
 

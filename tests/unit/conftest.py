@@ -1,6 +1,6 @@
 import re
 from collections.abc import Callable, Generator, Iterator
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -9,6 +9,9 @@ from unittest.mock import PropertyMock, patch
 import pytest
 import typer
 from bake.ui import console as bake_console
+from bake.ui.look import MARKS
+from bake.utils.settings import PlatformType
+from bakelib import Steps
 
 from src.python import bakefile
 from src.python.core import repo
@@ -26,6 +29,8 @@ class FakeCtx:
         )  # canned output, keyed by the command joined with spaces
         self.failing: set[str] = set()  # commands (joined with spaces) that exit 1
         self.dry_run = False
+        self.platform: PlatformType = "macos"
+        self.obj = SimpleNamespace(is_standalone_bakefile=False)
         self.commands: list[list[str]] = []
         self.envs: list[dict[str, str]] = []
         self.cwds: list[str | None] = []
@@ -42,6 +47,18 @@ class FakeCtx:
         return SimpleNamespace(
             returncode=returncode, stdout=self.stdout.get(key, ""), stderr=""
         )
+
+    def step(self, name: str, **kwargs: Any) -> AbstractContextManager[None]:
+        del name, kwargs
+        return nullcontext()
+
+
+def run_steps(steps: Steps[Any], *names: str, tier: str | None = None) -> None:
+    # in plan order, as bake runs them: the named steps, or every step of the tier
+    for batch in steps.run_order():
+        for name in batch:
+            if name in names or (tier is not None and steps[name].tier == tier):
+                steps[name].run()
 
 
 class FakeVault:
@@ -65,7 +82,7 @@ def plain_console(monkeypatch: pytest.MonkeyPatch) -> None:
 def failed_with(
     capsys: pytest.CaptureFixture[str],
 ) -> Callable[[str], AbstractContextManager[None]]:
-    """Expects the block to exit 1 after an error line ([ERROR], or ::error:: on GitHub Actions) matching the pattern."""
+    """Expects the block to exit 1 after an error line (the fail mark, or ::error:: on GitHub Actions) matching the pattern."""
 
     @contextmanager
     def expect(pattern: str) -> Generator[None]:
@@ -73,7 +90,8 @@ def failed_with(
             yield
         assert exc.value.code == 1
         err = " ".join(capsys.readouterr().err.split())
-        assert re.search(rf"(\[ERROR\] |::error::).*{pattern}", err), err
+        mark = re.escape(MARKS.fail)
+        assert re.search(rf"({mark} |::error::).*{pattern}", err), err
 
     return expect
 

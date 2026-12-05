@@ -4,9 +4,9 @@ from unittest.mock import patch
 
 import typer
 from bake import command, console
+from bakelib import FnoxSpace
 from bakelib.refreshable_cache.fnox import run_fnox
-from bakelib.space import FnoxSpace
-from bakelib.space import fnox as fnox_space
+from bakelib.spaces.misc import fnox as fnox_space
 
 from src.python.commands.global_skills import GlobalSkillsMixin
 from src.python.commands.secrets import SECRET_KEYS

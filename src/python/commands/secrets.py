@@ -1,8 +1,8 @@
 from collections.abc import Mapping
 from typing import ClassVar, cast
 
+from bakelib import FnoxSpace
 from bakelib.refreshable_cache import FetchFn, FnoxFetchFn
-from bakelib.space import FnoxSpace
 
 # Names the scripts in src/bin read with `bake secret get`; the references live in fnox.toml
 SECRET_KEYS = ("CLAUDE_GLM_AUTH_TOKEN", "AICLIENT2API_API_KEY")

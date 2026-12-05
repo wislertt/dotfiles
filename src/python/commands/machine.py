@@ -4,7 +4,7 @@ import sys
 
 import typer
 from bake import console
-from bakelib.space import BaseSpace
+from bakelib import BaseSpace
 
 from src.python.core import machines, repo
 

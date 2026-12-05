@@ -1,19 +1,28 @@
 import shutil
+from functools import partial
 from pathlib import Path
 
 from bake import console
-from bakelib.space import PythonSpace
+from bakelib import LintStep, LintSteps, PythonSpace
 
 from src.python.core import brewfiles, dotfile_entries, machines, repo, shell_files
 
 
 class LintMixin(PythonSpace):
-    def _lint_fast(self) -> None:
-        super()._lint_fast()
-        self._lint_shell()
-        self._assert_global_fnox_empty()
-        self._lint_brewfiles()
-        self._lint_secret_writers()
+    def _get_lint_steps(self) -> LintSteps:
+        check = partial(LintStep, tier="fast", at="check", parallel=True)
+        return (
+            super()
+            ._get_lint_steps()
+            .add(
+                {
+                    "shell": check(self._lint_shell),
+                    "global-fnox-empty": check(self._assert_global_fnox_empty),
+                    "brewfiles": check(self._lint_brewfiles),
+                    "secret-writers": check(self._lint_secret_writers),
+                }
+            )
+        )
 
     def _lint_shell(self) -> None:
         # Same file types as the pre-commit shellcheck hook; ShellCheck cannot parse zsh, so `zsh -n`

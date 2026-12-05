@@ -1,4 +1,5 @@
 import pytest
+import typer
 
 from src.python import bakefile
 from src.python.commands import setup_update
@@ -16,9 +17,9 @@ def test_assert_tools_fails_and_names_a_missing_tool(
 ) -> None:
     present = {"bake": "/x/bake"}
     monkeypatch.setattr(setup_update.shutil, "which", lambda name: present.get(name))
-    with pytest.raises(SystemExit) as exit_info:
+    with pytest.raises(typer.Exit) as exit_info:
         bakebook._assert_tools()
-    assert exit_info.value.code == 1
+    assert exit_info.value.exit_code == 1
 
 
 def test_assert_tools_passes_when_every_tool_resolves(

@@ -5,9 +5,10 @@ export default {
     trailingComma: "es5",
     printWidth: 105,
     ignorePatterns: [
-        // (editable)
+        // (editable) ignore patterns
         // apm hashes these; reformatting breaks the lock
         "**/apm.yml",
         "**/apm.lock.yaml",
     ],
+    // (editable) more options
 }

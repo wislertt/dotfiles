@@ -1,14 +1,13 @@
-from bake.utils.settings import PlatformType
-from bakelib.space import BaseSpace
+from bakelib import BaseSpace
 
 from src.python.core import macos_settings as core
 from src.python.core import repo
 
 
 class MacosSettingsMixin(BaseSpace):
-    def _macos_settings(self, platform: PlatformType) -> None:
+    def _macos_settings(self) -> None:
         """Runs each settings script whose content changed since it last succeeded."""
-        if platform != "macos":
+        if self.ctx.platform != "macos":
             return
         for script in core.scripts(repo.ROOT):
             if core.changed(repo.ROOT, script):

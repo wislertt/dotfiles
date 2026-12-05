@@ -1,6 +1,12 @@
 from typing import TYPE_CHECKING
 
-from bakelib.space import FnoxSpace, GitHubActionsTools, PythonSpace, SubmodulesUtils
+from bakelib import (
+    FnoxSpace,
+    PreCommitSpace,
+    PythonSpace,
+    RenovateSpace,
+    SubmodulesSpace,
+)
 
 from src.python.commands.apply import ApplyMixin
 from src.python.commands.lint import LintMixin
@@ -32,12 +38,13 @@ class MyBakebook(
     MachineMixin,
     UvCacheMixin,
     ManagedContentMixin,
-    GitHubActionsTools,
+    RenovateSpace,
+    PreCommitSpace,
     FnoxSpace[str | None],
-    SubmodulesUtils,
+    SubmodulesSpace,
     PythonSpace,
 ):
-    bake_manage_content: bool = True
+    bake_manage_content = True
     jactionlint_profile = "pedantic"
 
 
