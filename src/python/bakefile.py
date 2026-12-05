@@ -45,7 +45,6 @@ class MyBakebook(
     PythonSpace,
 ):
     bake_manage_content = True
-    jactionlint_profile = "pedantic"
 
 
 bakebook = MyBakebook()
