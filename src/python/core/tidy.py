@@ -53,6 +53,7 @@ def cache_cleaners(
     docker = ("docker", "system", "prune", "--all", "--force")
     return (
         ("Docker", "docker", (*docker, "--volumes") if volumes else docker),
+        ("uv", "uv", ("uv", "cache", "clean")),
         # without a terminal Mole skips the system caches that need sudo
         *((("Mole", "mo", ("mo", "clean")),) if is_macos else ()),
     )

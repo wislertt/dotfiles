@@ -19,7 +19,7 @@ Run with `bake update`, on demand. The ritual that upgrades what is already inst
 _Avoid_: Upgrade, refresh (Refresh is for secrets)
 
 **Tidy**:
-Run with `bake tidy`, on demand and not one of the four times. Removes every Stray it can with the manager that owns it, without asking, and lists the rest with the command to run: anything needing an administrator, apps, unknown files in the local bin folder, copies of a mise tool, GitHub signing keys that never expire and GitHub SSH keys. `bake tidy --check` lists them all and fails if there are any, removing nothing. `bake tidy --caches` also clears Disposable caches: unused Docker images and build cache (unused volumes only with `--volumes`) and, on macOS, Mole's user-level caches; `--check` ignores it.
+Run with `bake tidy`, on demand and not one of the four times. Removes every Stray it can with the manager that owns it, without asking, and lists the rest with the command to run: anything needing an administrator, apps, unknown files in the local bin folder, copies of a mise tool, GitHub signing keys that never expire and GitHub SSH keys. `bake tidy --check` lists them all and fails if there are any, removing nothing. `bake tidy --caches` also clears Disposable caches: unused Docker images and build cache (unused volumes only with `--volumes`), the whole uv cache and, on macOS, Mole's user-level caches; `--check` ignores it.
 _Avoid_: Clean (`bake clean` is for files in the repo), prune, dedupe
 
 **Stray**:
