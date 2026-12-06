@@ -1,11 +1,17 @@
 import os
 import shutil
+from functools import partial
 from pathlib import Path
 
 import typer
 from bake import Context, console
-from bake.utils.settings import PlatformType
-from bakelib.space import SubmodulesUtils
+from bakelib import (
+    SetupDevStep,
+    SetupDevSteps,
+    SubmodulesSpace,
+    UpdateStep,
+    UpdateSteps,
+)
 
 from src.python.commands.apply import ApplyMixin
 from src.python.commands.global_skills import GlobalSkillsMixin
@@ -37,10 +43,10 @@ def _brew_env() -> dict[str, str]:
 
 
 class SetupUpdateMixin(
-    ApplyMixin, MacosSettingsMixin, GlobalSkillsMixin, MachineMixin, SubmodulesUtils
+    ApplyMixin, MacosSettingsMixin, GlobalSkillsMixin, MachineMixin, SubmodulesSpace
 ):
-    def _brew_bundle(self, platform: PlatformType, verb: str) -> None:
-        if platform != "macos":
+    def _brew_bundle(self, verb: str) -> None:
+        if self.ctx.platform != "macos":
             return
         found = brewfiles.paths(repo.ROOT, self._roles())
         if found and not shutil.which("brew"):
@@ -62,16 +68,9 @@ class SetupUpdateMixin(
                 + ", ".join(str(f.relative_to(repo.ROOT)) for f in failed)
             )
 
-    # No super(): bakelib's default runs a blanket `brew upgrade`, and Homebrew holds only the Brewfiles
-    def _setup_platform_tools(self, platform: PlatformType) -> None:
-        self._brew_bundle(platform, "install")
-        self._macos_settings(platform)
-
-    def _update_platform_tools(self, platform: PlatformType) -> None:
-        self._brew_bundle(platform, "upgrade")
-        if platform == "macos" and shutil.which("brew"):
+    def _brew_cleanup(self) -> None:
+        if self.ctx.platform == "macos" and shutil.which("brew"):
             self.ctx.run(["brew", "cleanup"])
-        self._macos_settings(platform)
 
     def _private_work_in_progress(self) -> str | None:
         private = repo.ROOT / "private"
@@ -100,18 +99,65 @@ class SetupUpdateMixin(
                 "Private companion not available, continuing with public only"
             )
 
-    def _setup_tools(self) -> None:
-        # bakelib's default ends with `mise upgrade` and `uv python upgrade`; those belong to Update
+    def _install_mise_tools(self) -> None:
+        # bakelib's ends with `mise upgrade`, which belongs to Update
         self._add_mise_tools()
         self.ctx.run(["mise", "install"])
         self.ctx.run(["mise", "doctor"])
         self.ctx.run(["mise", "list", "--local"])
-        self._sync_submodules(frozen=True)
 
-    def _update_tools(self) -> None:
-        super()._update_tools()
-        self.ctx.run(["mise", "prune", "--yes"])  # bake runs it without a terminal
-        self.ctx.run(["uv", "cache", "prune"])
+    def _get_setup_dev_steps(self) -> SetupDevSteps:
+        steps = super()._get_setup_dev_steps()
+        # bakelib's brew steps run a blanket `brew upgrade`, and Homebrew holds only the Brewfiles;
+        # `uv python upgrade` belongs to Update
+        steps.remove(
+            "brew-update", "brew-upgrade", "brew-cleanup", "mise", "uv-python-upgrade"
+        )
+        platform = partial(SetupDevStep, tier="platform", at="platform")
+        project = partial(SetupDevStep, at="project")
+        return steps.add(
+            {
+                "brew-bundle": platform(
+                    lambda: self._brew_bundle("install"), machine_lock="brew"
+                ),
+                "macos-settings": platform(self._macos_settings),
+                # after mise tools so apm exists, before Apply so its links have targets
+                "global-skills": project(self._install_global_skills),
+                # before the key, so the assert runs once the age key and token exist
+                "apply": project(self._apply),
+                "signing-key": project(
+                    lambda: self._sync_signing_key(create=True), interactive=True
+                ),
+            }
+        )
+
+    def _get_update_steps(self) -> UpdateSteps:
+        steps = super()._get_update_steps()
+        steps.remove("brew-update", "brew-upgrade")
+        tools = partial(UpdateStep, tier="tools", at="tools")
+        return steps.add(
+            {
+                "brew-bundle": UpdateStep(
+                    lambda: self._brew_bundle("upgrade"),
+                    tier="platform",
+                    at="platform",
+                    machine_lock="brew",
+                ),
+                "macos-settings": UpdateStep(
+                    self._macos_settings, tier="platform", at="platform"
+                ),
+                # bake runs it without a terminal
+                "mise-prune": tools(lambda: self.ctx.run(["mise", "prune", "--yes"])),
+                "uv-cache-prune": tools(lambda: self.ctx.run(["uv", "cache", "prune"])),
+                # after the tool upgrades, so the newest apm moves the pins
+                "global-skills": UpdateStep(self._update_global_skills, at="project"),
+                "signing-key": UpdateStep(
+                    lambda: self._sync_signing_key(create=False),
+                    at="project",
+                    interactive=True,
+                ),
+            }
+        ).replace("brew-cleanup", run=self._brew_cleanup, after="brew-bundle")
 
     def _get_mise_tools(self) -> set[str]:
         return {
@@ -128,42 +174,8 @@ class SetupUpdateMixin(
         tools["shellcheck"] = None
         return tools
 
-    def _assert_tools(self) -> None:
-        super()._assert_tools()
-        # bakelib only prints a missing tool; the assert must fail so CI goes red
-        missing = [
-            name
-            for name in self._get_required_cli_tools()
-            if not self.ctx.dry_run and shutil.which(name) is None
-        ]
-        if missing:
-            console.error(f"required tools missing: {', '.join(missing)}")
-            raise SystemExit(1)
-
-    def _setup_project(self) -> None:
-        super()._setup_project()
-        self._setup_dotfiles()
-
-    def _update_project(self) -> None:
-        super()._update_project()
-        self._update_dotfiles()
-
-    def _setup_dotfiles(self) -> None:
-        """This repo's own Setup steps, in order, after bakelib's."""
-        # after mise tools so apm exists, before Apply so its links have targets
-        self._install_global_skills()
-        # before the key, so the assert runs once the age key and token exist
-        self._apply()
+    def _sync_signing_key(self, *, create: bool) -> None:
         if self.ctx.dry_run:
             return
-        name = self._name_this_machine()
-        signing.SigningKey.for_this_machine(self.ctx, name).sync(create=True)
-
-    def _update_dotfiles(self) -> None:
-        """This repo's own Update steps, in order, after bakelib's."""
-        # after the tool upgrades, so the newest apm moves the pins
-        self._update_global_skills()
-        if self.ctx.dry_run:
-            return
-        name = self._machine_name()
-        signing.SigningKey.for_this_machine(self.ctx, name).sync(create=False)
+        name = self._name_this_machine() if create else self._machine_name()
+        signing.SigningKey.for_this_machine(self.ctx, name).sync(create=create)

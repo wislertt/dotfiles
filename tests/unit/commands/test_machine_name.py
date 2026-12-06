@@ -6,7 +6,7 @@ import pytest
 from src.python import bakefile
 from src.python.commands import machine
 from src.python.core import machines, signing
-from tests.unit.conftest import FakeCtx
+from tests.unit.conftest import FakeCtx, run_steps
 
 IOREG = '    "IOPlatformSerialNumber" = "SERIAL0001"\n'
 
@@ -75,10 +75,10 @@ def test_setup_asks_again_until_the_name_is_valid_then_saves_it(
 
 
 @pytest.mark.parametrize(
-    ("step", "create"), [("_setup_dotfiles", True), ("_update_dotfiles", False)]
+    ("command", "create"), [("setup-dev", True), ("update", False)]
 )
 def test_setup_and_update_title_the_key_with_the_machine_name(
-    bakebook: bakefile.MyBakebook, mac: Path, step: str, create: bool
+    bakebook: bakefile.MyBakebook, mac: Path, command: str, create: bool
 ) -> None:
     mac.write_text('"SERIAL0001" = { name = "work-mac" }\n')
     with (
@@ -87,7 +87,12 @@ def test_setup_and_update_title_the_key_with_the_machine_name(
         patch.object(bakefile.MyBakebook, "_update_global_skills"),
         patch.object(signing.SigningKey, "for_this_machine") as key,
     ):
-        getattr(bakebook, step)()
+        steps = (
+            bakebook._get_setup_dev_steps()
+            if command == "setup-dev"
+            else bakebook._get_update_steps()
+        )
+        run_steps(steps, "global-skills", "apply", "signing-key")
     key.assert_called_once_with(bakebook.ctx, "work-mac")
     key.return_value.sync.assert_called_once_with(create=create)
 
@@ -101,7 +106,7 @@ def test_update_fails_on_an_unnamed_machine(
         patch.object(signing.SigningKey, "for_this_machine") as key,
         pytest.raises(SystemExit, match="bake setup-dev"),
     ):
-        bakebook._update_dotfiles()
+        run_steps(bakebook._get_update_steps(), "global-skills", "signing-key")
     key.assert_not_called()
 
 

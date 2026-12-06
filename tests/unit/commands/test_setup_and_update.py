@@ -5,7 +5,23 @@ from bake.utils.settings import PlatformType
 
 from src.python import bakefile
 from src.python.commands import setup_update
-from tests.unit.conftest import FakeCtx
+from tests.unit.conftest import FakeCtx, run_steps
+
+
+def _run(
+    bakebook: bakefile.MyBakebook,
+    fake_ctx: FakeCtx,
+    command: str,
+    tier: str,
+    platform: PlatformType = "macos",
+) -> None:
+    fake_ctx.platform = platform
+    steps = (
+        bakebook._get_setup_dev_steps()
+        if command == "setup-dev"
+        else bakebook._get_update_steps()
+    )
+    run_steps(steps, tier=tier)
 
 
 def _bundles(fake_ctx: FakeCtx) -> list[list[str]]:
@@ -32,7 +48,7 @@ def brewfiles(fake_repo: Path) -> Path:
 def test_setup_installs_each_brewfile_on_macos(
     bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, brewfiles: Path
 ) -> None:
-    bakebook._setup_platform_tools("macos")
+    _run(bakebook, fake_ctx, "setup-dev", "platform", "macos")
     files = [c[c.index("--file") + 1] for c in _bundles(fake_ctx)]
     assert files == [
         str(brewfiles / "src" / "lib" / "Brewfile"),
@@ -44,7 +60,7 @@ def test_setup_skips_a_missing_private_brewfile(
     bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, fake_repo: Path
 ) -> None:
     (fake_repo / "src" / "lib" / "Brewfile").write_text('cask "zed"\n')
-    bakebook._setup_platform_tools("macos")
+    _run(bakebook, fake_ctx, "setup-dev", "platform", "macos")
     assert len(_bundles(fake_ctx)) == 1
 
 
@@ -56,17 +72,17 @@ def test_setup_runs_no_brew_off_macos(
     platform: PlatformType,
 ) -> None:
     del brewfiles
-    bakebook._setup_platform_tools(platform)
+    _run(bakebook, fake_ctx, "setup-dev", "platform", platform)
     assert _bundles(fake_ctx) == []
 
 
-@pytest.mark.parametrize("step", ["_setup_platform_tools", "_update_platform_tools"])
+@pytest.mark.parametrize("command", ["setup-dev", "update"])
 def test_platform_step_runs_no_blanket_brew_upgrade(
-    bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, brewfiles: Path, step: str
+    bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, brewfiles: Path, command: str
 ) -> None:
     # Homebrew holds only what the Brewfiles declare, so no blanket `brew upgrade`
     del brewfiles
-    getattr(bakebook, step)("macos")
+    _run(bakebook, fake_ctx, command, "platform")
     assert len(_bundles(fake_ctx)) == 2
     assert fake_ctx.commands == _bundles(fake_ctx) + _removals(fake_ctx)
 
@@ -75,7 +91,7 @@ def test_setup_tools_never_upgrade(
     bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, fake_repo: Path
 ) -> None:
     del fake_repo
-    bakebook._setup_tools()
+    _run(bakebook, fake_ctx, "setup-dev", "tools")
     assert fake_ctx.commands
     assert not [c for c in fake_ctx.commands if "upgrade" in c]
 
@@ -83,7 +99,7 @@ def test_setup_tools_never_upgrade(
 def test_update_upgrades_each_brewfile_on_macos(
     bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, brewfiles: Path
 ) -> None:
-    bakebook._update_platform_tools("macos")
+    _run(bakebook, fake_ctx, "update", "platform", "macos")
     bundles = _bundles(fake_ctx)
     assert [c[c.index("--file") + 1] for c in bundles] == [
         str(brewfiles / "src" / "lib" / "Brewfile"),
@@ -96,7 +112,7 @@ def test_update_runs_no_brew_off_macos(
     bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, brewfiles: Path
 ) -> None:
     del brewfiles
-    bakebook._update_platform_tools("linux")
+    _run(bakebook, fake_ctx, "update", "platform", "linux")
     assert _bundles(fake_ctx) == []
 
 
@@ -109,7 +125,7 @@ def test_setup_fails_clearly_without_homebrew(
     del brewfiles
     monkeypatch.setattr(setup_update.shutil, "which", lambda _name: None)
     with pytest.raises(SystemExit, match="Homebrew"):
-        bakebook._setup_platform_tools("macos")
+        _run(bakebook, fake_ctx, "setup-dev", "platform", "macos")
     assert _bundles(fake_ctx) == []
 
 
@@ -183,12 +199,12 @@ IOREG = '    "IOPlatformSerialNumber" = "SERIAL0001"\n'
 
 
 @pytest.mark.parametrize("serial", ["SERIAL0001", "SOMEONE-ELSE"])
-@pytest.mark.parametrize("step", ["_setup_platform_tools", "_update_platform_tools"])
+@pytest.mark.parametrize("command", ["setup-dev", "update"])
 def test_a_role_brewfile_is_used_only_on_a_machine_with_that_role(
     bakebook: bakefile.MyBakebook,
     fake_ctx: FakeCtx,
     brewfiles: Path,
-    step: str,
+    command: str,
     serial: str,
 ) -> None:
     lib = brewfiles / "private" / "src" / "lib"
@@ -197,7 +213,7 @@ def test_a_role_brewfile_is_used_only_on_a_machine_with_that_role(
     )
     (lib / "Brewfile.work").write_text('cask "microsoft-teams"\n')
     fake_ctx.stdout["ioreg -rd1 -c IOPlatformExpertDevice"] = IOREG
-    getattr(bakebook, step)("macos")
+    _run(bakebook, fake_ctx, command, "platform")
     files = [Path(c[c.index("--file") + 1]).name for c in _bundles(fake_ctx)]
     work = ["Brewfile.work"] if serial == "SERIAL0001" else []
     assert files == ["Brewfile", "Brewfile", *work]
@@ -211,16 +227,16 @@ def _bundle_envs(fake_ctx: FakeCtx) -> list[dict[str, str]]:
     ]
 
 
-@pytest.mark.parametrize("step", ["_setup_platform_tools", "_update_platform_tools"])
+@pytest.mark.parametrize("command", ["setup-dev", "update"])
 def test_sudo_asks_in_a_dialog_because_bake_detaches_the_terminal(
     bakebook: bakefile.MyBakebook,
     fake_ctx: FakeCtx,
     brewfiles: Path,
-    step: str,
+    command: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.delenv("SUDO_ASKPASS", raising=False)
-    getattr(bakebook, step)("macos")
+    _run(bakebook, fake_ctx, command, "platform")
     askpass = brewfiles / "src" / "lib" / "sudo-askpass"
     assert {e["SUDO_ASKPASS"] for e in _bundle_envs(fake_ctx)} == {str(askpass)}
 
@@ -233,7 +249,7 @@ def test_an_askpass_the_owner_set_is_kept(
 ) -> None:
     del brewfiles
     monkeypatch.setenv("SUDO_ASKPASS", "/usr/local/bin/my-askpass")
-    bakebook._setup_platform_tools("macos")
+    _run(bakebook, fake_ctx, "setup-dev", "platform", "macos")
     assert all("SUDO_ASKPASS" not in e for e in _bundle_envs(fake_ctx))
 
 
@@ -258,7 +274,7 @@ def test_an_app_already_installed_is_adopted_not_a_failure(
         monkeypatch.delenv("HOMEBREW_CASK_OPTS", raising=False)
     else:
         monkeypatch.setenv("HOMEBREW_CASK_OPTS", own)
-    bakebook._setup_platform_tools("macos")
+    _run(bakebook, fake_ctx, "setup-dev", "platform", "macos")
     assert {e["HOMEBREW_CASK_OPTS"] for e in _bundle_envs(fake_ctx)} == {opts}
 
 
@@ -273,7 +289,7 @@ def test_a_failed_brewfile_does_not_stop_the_next_and_setup_still_fails(
     fake_ctx.stdout["ioreg -rd1 -c IOPlatformExpertDevice"] = IOREG
     fake_ctx.failing.add(f"brew bundle install --file {private}")
     with pytest.raises(SystemExit, match=r"private/src/lib/Brewfile\b"):
-        bakebook._setup_platform_tools("macos")
+        _run(bakebook, fake_ctx, "setup-dev", "platform", "macos")
     assert [Path(c[-1]).name for c in _bundles(fake_ctx)][-1] == "Brewfile.work"
 
 
@@ -297,7 +313,7 @@ def _removals(fake_ctx: FakeCtx) -> list[list[str]]:
 def test_update_prunes_old_tool_versions_and_uv_cache_after_upgrading(
     bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx
 ) -> None:
-    bakebook._update_tools()
+    _run(bakebook, fake_ctx, "update", "tools")
     commands = [" ".join(c) for c in fake_ctx.commands]
     assert commands[-2:] == ["mise prune --yes", "uv cache prune"]
     assert commands.index("mise upgrade") < commands.index("mise prune --yes")
@@ -307,7 +323,7 @@ def test_update_cleans_up_homebrew_after_the_brewfile_upgrades_on_macos(
     bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, brewfiles: Path
 ) -> None:
     del brewfiles
-    bakebook._update_platform_tools("macos")
+    _run(bakebook, fake_ctx, "update", "platform", "macos")
     brew = [c for c in fake_ctx.commands if c[0] == "brew"]
     assert [c[:3] for c in brew] == [
         ["brew", "bundle", "upgrade"],
@@ -320,7 +336,7 @@ def test_update_runs_no_homebrew_cleanup_off_macos(
     bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, brewfiles: Path
 ) -> None:
     del brewfiles
-    bakebook._update_platform_tools("linux")
+    _run(bakebook, fake_ctx, "update", "platform", "linux")
     assert _removals(fake_ctx) == []
 
 
@@ -328,7 +344,7 @@ def test_setup_removes_nothing(
     bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, brewfiles: Path
 ) -> None:
     del brewfiles
-    bakebook._setup_platform_tools("macos")
-    bakebook._setup_tools()
+    _run(bakebook, fake_ctx, "setup-dev", "platform", "macos")
+    _run(bakebook, fake_ctx, "setup-dev", "tools")
     assert fake_ctx.commands
     assert _removals(fake_ctx) == []

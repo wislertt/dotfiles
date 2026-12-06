@@ -6,7 +6,15 @@ from typing import Any
 import typer
 import yaml
 from bake import GroupKwargs, command, console
-from bakelib import BaseSpace
+from bakelib import (
+    BaseSpace,
+    LintStep,
+    LintSteps,
+    SetupDevStep,
+    SetupDevSteps,
+    UpdateStep,
+    UpdateSteps,
+)
 
 from src.python.core import skills
 from src.python.core.poc import repo_skills
@@ -58,19 +66,17 @@ class RepoSkillsMixin(BaseSpace):
         group_kwargs[SKILLS_GROUP] = GroupKwargs(help="Repo skills, installed by apm")
         return group_kwargs
 
-    def _setup_project(self) -> None:
-        super()._setup_project()
-        console.start("Syncing Repo skills")
-        self.repo_skills_sync()
+    def _get_setup_dev_steps(self) -> SetupDevSteps:
+        sync = SetupDevStep(self.repo_skills_sync, at="project")
+        return super()._get_setup_dev_steps().add({"repo-skills-sync": sync})
 
-    def _update_project(self) -> None:
-        super()._update_project()
-        console.start("Updating Repo skills")
-        self.repo_skills_update()
+    def _get_update_steps(self) -> UpdateSteps:
+        update = UpdateStep(self.repo_skills_update, at="project")
+        return super()._get_update_steps().add({"repo-skills-update": update})
 
-    def _lint_fast(self) -> None:
-        super()._lint_fast()
-        self.repo_skills_check()
+    def _get_lint_steps(self) -> LintSteps:
+        check = LintStep(self.repo_skills_check, tier="fast", at="check", parallel=True)
+        return super()._get_lint_steps().add({"repo-skills-check": check})
 
     def _repo_skills_apm(
         self,
@@ -89,7 +95,7 @@ class RepoSkillsMixin(BaseSpace):
         )
 
     def _repo_skills_changes(self) -> None:
-        console.start("Repo skill changes to review and commit")
+        console.info("Repo skill changes to review and commit")
         self.ctx.run(["git", "status", "--short", "--", *REVIEW_PATHS], dry_run=False)
         self.ctx.run(["git", "diff", "--stat", "--", *REVIEW_PATHS], dry_run=False)
 
@@ -129,7 +135,7 @@ class RepoSkillsMixin(BaseSpace):
             self._write_repo_skills_files(root)
         committed, declared = self._repo_skills_manifest(root)
         if committed != declared:
-            console.start(
+            console.info(
                 f"Writing the bakebook's Repo skills to {skills.MANIFEST_FILE}"
             )
             if not dry_run:

@@ -53,6 +53,7 @@ def cache_cleaners(
     docker = ("docker", "system", "prune", "--all", "--force")
     return (
         ("Docker", "docker", (*docker, "--volumes") if volumes else docker),
+        ("uv", "uv", ("uv", "cache", "clean")),
         # without a terminal Mole skips the system caches that need sudo
         *((("Mole", "mo", ("mo", "clean")),) if is_macos else ()),
     )
@@ -135,11 +136,14 @@ def cleanup_listing(listing: str) -> dict[str, list[str]]:
 NODE_BUNDLED = frozenset({"npm", "corepack"})
 
 
+ANSI_CODE = re.compile(r"\x1b\[[0-9;]*m")
+
+
 def uv_tools(listing: str) -> list[str]:
     """Tool names from `uv tool list`; its `- binary` lines are skipped."""
     return [
         line.split()[0]
-        for line in listing.splitlines()
+        for line in ANSI_CODE.sub("", listing).splitlines()
         if line.strip() and not line.startswith(("-", " ", "No tools"))
     ]
 

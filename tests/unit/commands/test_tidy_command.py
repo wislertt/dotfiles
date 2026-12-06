@@ -746,6 +746,20 @@ def test_caches_clears_docker_without_volumes_and_mole_on_macos(
     assert "ok: Mole: caches cleared" in lines
 
 
+def test_caches_clears_the_uv_cache(machine: Machine, run: Run) -> None:
+    machine.managers.add("uv")
+    lines, code = run(caches=True)
+    assert code == 0
+    assert ["uv", "cache", "clean"] in machine.ran()
+    assert "ok: uv: caches cleared" in lines
+
+
+def test_caches_skips_uv_when_it_is_not_installed(machine: Machine, run: Run) -> None:
+    lines, _ = run(caches=True)
+    assert ["uv", "cache", "clean"] not in machine.ran()
+    assert "info: uv: skipped, uv is not installed" in lines
+
+
 def test_volumes_adds_unused_docker_volumes(machine: Machine, run: Run) -> None:
     machine.output("docker info", "")
     run(caches=True, volumes=True)

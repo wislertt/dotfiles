@@ -1,7 +1,9 @@
 from collections import Counter
+from functools import partial
 from pathlib import Path
 
 from bake import console
+from bakelib import LintStep, LintSteps
 
 from src.python.commands.machine import MachineMixin
 from src.python.core import repo, skills
@@ -41,7 +43,6 @@ class GlobalSkillsMixin(MachineMixin):
         return self._private_apm_home() or skills.disposable_apm_home()
 
     def _install_global_skills(self) -> None:
-        console.start("Installing Global skills")
         private, apm_home = self._private_apm_home(), self._apm_home()
         cmd = ["apm", "install", "-g"]
         if private and not skills.drift(private, self._get_global_skills()):
@@ -80,7 +81,6 @@ class GlobalSkillsMixin(MachineMixin):
         skills.write_deployed(record, current)
 
     def _update_global_skills(self) -> None:
-        console.start("Updating Global skills")
         private, apm_home = self._private_apm_home(), self._apm_home()
         if not self.ctx.dry_run and (
             not private or skills.drift(private, self._get_global_skills())
@@ -169,11 +169,19 @@ class GlobalSkillsMixin(MachineMixin):
                 f"Removed skill link {skills.shown(link, home)}: broken or undeclared"
             )
 
-    def _lint_fast(self) -> None:
-        super()._lint_fast()
-        self._lint_global_skills()
-        self._lint_skills_declared_once()
-        self._lint_own_skills()
+    def _get_lint_steps(self) -> LintSteps:
+        check = partial(LintStep, tier="fast", at="check", parallel=True)
+        return (
+            super()
+            ._get_lint_steps()
+            .add(
+                {
+                    "global-skills": check(self._lint_global_skills),
+                    "skills-declared-once": check(self._lint_skills_declared_once),
+                    "own-skills": check(self._lint_own_skills),
+                }
+            )
+        )
 
     def _lint_own_skills(self) -> None:
         if missing := sorted(

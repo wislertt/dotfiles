@@ -1,6 +1,12 @@
 from typing import TYPE_CHECKING
 
-from bakelib.space import FnoxSpace, GitHubActionsTools, PythonSpace, SubmodulesUtils
+from bakelib import (
+    FnoxSpace,
+    PreCommitSpace,
+    PythonSpace,
+    RenovateSpace,
+    SubmodulesSpace,
+)
 
 from src.python.commands.apply import ApplyMixin
 from src.python.commands.lint import LintMixin
@@ -12,7 +18,6 @@ from src.python.commands.public_skills import PublicSkillsMixin
 from src.python.commands.secrets import SecretsMixin
 from src.python.commands.setup_update import SetupUpdateMixin
 from src.python.commands.tidy import TidyMixin
-from src.python.commands.tmp.uv_cache import UvCacheMixin
 from src.python.core import repo
 
 # the private mixin extends the public one, so the public type describes both
@@ -30,15 +35,14 @@ class MyBakebook(
     MacosSettingsMixin,
     TidyMixin,
     MachineMixin,
-    UvCacheMixin,
     ManagedContentMixin,
-    GitHubActionsTools,
+    RenovateSpace,
+    PreCommitSpace,
     FnoxSpace[str | None],
-    SubmodulesUtils,
+    SubmodulesSpace,
     PythonSpace,
 ):
-    bake_manage_content: bool = True
-    jactionlint_profile = "pedantic"
+    bake_manage_content = True
 
 
 bakebook = MyBakebook()
