@@ -3,18 +3,17 @@ revision = 1
 
 [managed-content.".github/renovate.json5"]
 template = "bakelib.spaces.misc:renovate.json5"
-hash = "sha256:59eb99629084464ad3ac90c5e105bbcd2f0d6cf7e84f32d07e5b95a263bd97fb"
+hash = "sha256:86d5f5f8e403cc7876f5d1f2229bdeb07d4db25bc549cb28badb776e1b17edf8"
 
 [managed-content.".gitignore"]
 template = "bakelib.spaces.base:gitignore"
-hash = "sha256:57eb51f14c49bee858b392f03f9d8b91881670ae5138799b05c697498ad056e3"
+hash = "sha256:5e92c269f362a5dc244621045556255cb74b411c1534654bd236b75911f36ae3"
 editable.repo = "# the Python template above ignores lib/; src/lib holds data read by src/bin scripts\n!src/lib/\n\n# Homebrew bundle lock: never written here (ADR 0002)\nBrewfile.lock.json\n\n# kept from the toptal template this file used before managed content\n# Icon must end with two \\r\nIcon[\r]\n*.icloud\n*.py,cover\n.pdm.toml\npoetry.toml\npyrightconfig.json\n.history\n.ionide\n"
 
 [managed-content.".pre-commit-config.yaml"]
 template = "bakelib.spaces.git_hooks:pre-commit-config.yaml"
-hash = "sha256:6c154799223711fa32dd725f8ffc7d2de5ecaf4238905fc58b5ab94bea4b7d9d"
+hash = "sha256:704b7f4767a3e7b3a0f4d8357788ff49437e557d9a6fb250c47f15c39ad011d0"
 
 [managed-content."oxfmt.config.ts"]
 template = "bakelib.spaces.base:oxfmt-config.ts"
-hash = "sha256:209dbef72bdecd6c65293f6db7fda02a79a6ad46e0d3620c1536b3e5ce14d98f"
-editable.ignore = "        // apm hashes these; reformatting breaks the lock\n        \"**/apm.yml\",\n        \"**/apm.lock.yaml\",\n"
+hash = "sha256:c3d0dac7c08a570c3167e70186e3276b2587b6a3ced5f794c1efc33d93ffbba3"
