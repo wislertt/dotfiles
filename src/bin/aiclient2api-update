@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 container="aiclient2api"
+image="justlikemaki/aiclient-2-api:latest"
 
-docker pull justlikemaki/aiclient-2-api
+docker pull "${image}"
 running="$(docker inspect -f '{{.State.Running}}' "${container}" 2>/dev/null || true)"
 if [[ "${running}" == "true" ]]; then
     docker stop "${container}" >/dev/null

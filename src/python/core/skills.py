@@ -155,13 +155,17 @@ def lock_matches(manifest: dict[str, Any], lock: dict[str, Any]) -> bool:
 
 def drift(apm_home: Path, declared: set[Skill]) -> str | None:
     """Why the committed manifest or lock in apm_home is not what these declarations generate, if it is not."""
+    # parsed compare: oxfmt formats the committed files, so text equality would always drift
     manifest_path = apm_home / MANIFEST_FILE
     lock = apm_home / LOCK_FILE
-    generated = manifest_text(declared)
-    if not manifest_path.is_file() or manifest_path.read_text() != generated:
+    generated = manifest(declared)
+    if (
+        not manifest_path.is_file()
+        or (yaml.safe_load(manifest_path.read_text()) or {}) != generated
+    ):
         return f"{manifest_path} differs from the declared Global skills"
     if not lock.is_file() or not lock_matches(
-        yaml.safe_load(generated), yaml.safe_load(lock.read_text()) or {}
+        generated, yaml.safe_load(lock.read_text()) or {}
     ):
         return f"{lock} does not match {manifest_path.name}"
     return None

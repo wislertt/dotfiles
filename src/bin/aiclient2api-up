@@ -3,7 +3,7 @@
 set -euo pipefail
 
 container="aiclient2api"
-image="justlikemaki/aiclient-2-api"
+image="justlikemaki/aiclient-2-api:latest"
 port=3000
 data_dir="${HOME}/aiclient2api"
 secret="AICLIENT2API_API_KEY"

@@ -27,7 +27,11 @@ class LintMixin(PythonSpace):
     def _lint_shell(self) -> None:
         # Same file types as the pre-commit shellcheck hook; ShellCheck cannot parse zsh, so `zsh -n`
         out = self.ctx.run(
-            ["git", "ls-files", "-z"], capture_output=True, stream=False, echo=False
+            ["git", "ls-files", "-z"],
+            capture_output=True,
+            stream=False,
+            echo=False,
+            dry_run=False,
         ).stdout
         sh, zsh = shell_files.classify(filter(None, out.split("\0")))
         if sh:
@@ -86,5 +90,5 @@ class LintMixin(PythonSpace):
     def _fnox_out(self, *args: str) -> str:
         cmd = ["fnox", "--no-color", "--no-daemon", *args]
         return self.ctx.run(
-            cmd, capture_output=True, stream=False, echo=False
+            cmd, capture_output=True, stream=False, echo=False, dry_run=False
         ).stdout.strip()

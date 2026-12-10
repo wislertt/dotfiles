@@ -1,6 +1,8 @@
+from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 from src.python.core import skills
 from src.python.core.skills import GitSkill, Skill, ToolSkill
@@ -162,3 +164,48 @@ def test_a_lock_no_longer_matches_a_changed_manifest(
     manifest: dict[str, Any], lock: dict[str, Any]
 ) -> None:
     assert not skills.lock_matches(manifest, lock)
+
+
+# drift compares the manifest as parsed YAML, because oxfmt formats the committed files
+DECLARED = {Skill("backnotprop/pstack/skills/architect#main")}
+
+FORMATTED = """\
+name: "global-skills"
+version: "0.0.0"
+targets:
+    - "agent-skills"
+dependencies:
+    apm:
+        - "backnotprop/pstack/skills/architect#main"
+"""
+
+LOCKED_ARCHITECT = {
+    "repo_url": "backnotprop/pstack",
+    "host": "github.com",
+    "resolved_ref": "main",
+    "virtual_path": "skills/architect",
+}
+
+
+def test_drift_passes_on_the_generated_manifest_and_its_lock(tmp_path: Path) -> None:
+    (tmp_path / skills.MANIFEST_FILE).write_text(skills.manifest_text(DECLARED))
+    (tmp_path / skills.LOCK_FILE).write_text(yaml.safe_dump(_lock(LOCKED_ARCHITECT)))
+    assert skills.drift(tmp_path, DECLARED) is None
+
+
+def test_drift_passes_when_the_manifest_is_formatted_differently(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / skills.MANIFEST_FILE).write_text(FORMATTED)
+    (tmp_path / skills.LOCK_FILE).write_text(yaml.safe_dump(_lock(LOCKED_ARCHITECT)))
+    assert skills.drift(tmp_path, DECLARED) is None
+
+
+def test_drift_reports_a_manifest_with_different_declarations(tmp_path: Path) -> None:
+    (tmp_path / skills.MANIFEST_FILE).write_text(
+        FORMATTED.replace("architect", "arena")
+    )
+    (tmp_path / skills.LOCK_FILE).write_text(yaml.safe_dump(_lock(LOCKED_ARCHITECT)))
+    assert skills.drift(tmp_path, DECLARED) == (
+        f"{tmp_path / skills.MANIFEST_FILE} differs from the declared Global skills"
+    )
