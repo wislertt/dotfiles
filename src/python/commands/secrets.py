@@ -9,7 +9,7 @@ SECRET_KEYS = ("CLAUDE_GLM_AUTH_TOKEN", "AICLIENT2API_API_KEY")
 
 
 class SecretsMixin(FnoxSpace[str | None]):
-    fnox_bootstrap_secrets: ClassVar[Mapping[str, str]] = {
+    fnox_seed_secrets: ClassVar[Mapping[str, str]] = {
         "FNOX_BWS_ACCESS_TOKEN": "Bitwarden access token",
     }
 

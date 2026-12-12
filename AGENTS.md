@@ -28,11 +28,11 @@ Put each thing in exactly one home.
 Every new thing is assigned to one of these when it is added, and captured in that step.
 
 - **Apply**: `bake apply`, links dotfiles.
-- **Setup**: `bake setup-dev`, installs tools from mise (`mise.toml`) and, on macOS, the casks in `src/lib/Brewfile`, `private/src/lib/Brewfile` and each of this machine's role Brewfiles, then each macOS settings script that changed; mise tools are not upgraded. Includes `bake setup-fnox`, then `bake apply`, then the Signing key (create, renew, publish to GitHub).
+- **Setup**: `bake setup-dev`, installs tools from mise (`mise.toml`) and, on macOS, the casks in `src/lib/Brewfile`, `private/src/lib/Brewfile` and each of this machine's role Brewfiles, then each macOS settings script that changed; mise tools are not upgraded. Creates the age key and reports whether the Bitwarden token is stored (`bake setup-fnox` stores it), then `bake apply`, then the Signing key (create, renew, publish to GitHub).
 - **Update**: `bake update`, on demand. Upgrades tools and, on macOS, Brewfile apps, then prunes what it replaced (`mise prune`, `uv cache prune`, on macOS `brew cleanup`), runs each macOS settings script that changed, then renews and publishes the Signing key.
 - **Use**: not a bake command. Whenever something that invokes our dotfiles runs (a linked script, a shell start).
 
-Fresh machine: install mise, `mise install`, `bake setup-dev`. Everyday: `bake apply`.
+Fresh machine: install mise, `mise install`, `bake setup-fnox`, `bake setup-dev`. Everyday: `bake apply`.
 
 ## Layout and commands
 

@@ -24,9 +24,10 @@ Terms are in [GLOSSARY.md](GLOSSARY.md), decisions in [docs/adr/](docs/adr/).
 
 1. Install [mise](https://mise.jdx.dev).
 2. `mise install` (brings `bake`).
-3. `bake setup-dev`: installs tools and, on macOS, the apps in `src/lib/Brewfile`, creates the age key, stores the Bitwarden token, then runs `bake apply` as its last step.
+3. `bake setup-fnox`: creates the age key, asks for the Bitwarden token and stores it age-encrypted.
+4. `bake setup-dev`: installs tools and, on macOS, the apps in `src/lib/Brewfile`, reports whether the Bitwarden token is stored, then runs `bake apply` as its last step.
 
-The same three commands run in CI as the Fresh-machine job (workflow `test-e2e-fresh-machine`) on macOS and Linux, with throwaway secret values and without the private companion.
+The same commands run in CI as the Fresh-machine job (workflow `test-e2e-fresh-machine`) on macOS and Linux, with throwaway secret values and without the private companion.
 
 ## macOS-only
 
@@ -36,7 +37,7 @@ The Brewfile apps (`src/lib/Brewfile`, casks plus mise itself) are installed on 
 
 `bake update` upgrades tools and, on macOS, the Brewfile apps, only when you run it, then removes the old versions and caches it replaced (`mise prune`, `uv cache prune` and, on macOS, `brew cleanup`).
 
-`bake apply` links the dotfiles into `~`, then asserts (age key present, Bitwarden token stored, each declared secret resolves). It prints no secret values and writes nothing, but resolving a secret may contact the secret store. If the assert fails, it reports what is missing; on a new machine `bake setup-dev` sets up the age key and token.
+`bake apply` links the dotfiles into `~`, then asserts (age key present, Bitwarden token stored, each declared secret resolves). It prints no secret values and writes nothing, but resolving a secret may contact the secret store. If the assert fails, it reports what is missing; on a new machine `bake setup-fnox` sets up the age key and token.
 
 The repo root is also linked to `~/.config/bake`, which makes this the global bake: after `bake apply`, `bake <command>` works from any folder without a `bakefile.py`, and `bake -g <command>` reaches it from inside another project. It needs bakefile 0.0.87 or newer (earlier versions fail from a folder that has its own `src/__init__.py`).
 

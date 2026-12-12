@@ -5,7 +5,7 @@ from unittest.mock import patch
 import typer
 from bake import command, console
 from bakelib import FnoxSpace
-from bakelib.refreshable_cache.fnox import run_fnox
+from bakelib.refreshable_cache.fnox import run_fnox, seed_secret_in_env
 from bakelib.spaces.misc import fnox as fnox_space
 
 from src.python.commands.global_skills import GlobalSkillsMixin
@@ -83,14 +83,19 @@ class ApplyMixin(GlobalSkillsMixin, FnoxSpace[str | None]):
         console.success("Assert passed")
 
     def _bakelib_assert_failures(self) -> list[str]:
-        # bakelib's asserts only print, so collect what they report
+        # bakelib's age-key assert only prints, so collect what it reports
         failures: list[str] = []
         with (
             patch.object(fnox_space.console, "error", side_effect=failures.append),
             patch.object(fnox_space.console, "cmd"),
         ):
             self._assert_age_key()
-            self._assert_bootstrap_secrets()
+        vault = self.vault()
+        failures += [
+            f"seed secret {name} not set"
+            for name in self.fnox_seed_secrets
+            if not (seed_secret_in_env(name) or vault.has_value(name))
+        ]
         return failures
 
     def _unresolved_secret_failures(self) -> list[str]:
