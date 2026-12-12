@@ -10,7 +10,8 @@ mole = "latest"
 node = "lts"
 # bake outside any project runs the global bakefile (~/.config/bake)
 "pipx:bakefile" = { version = "latest", extras = "locked" }
-"pipx:poetry" = "latest"
+# The keyring add-on lets poetry authenticate to Google Artifact Registry
+"pipx:poetry" = { version = "latest", with = ["keyrings.google-artifactregistry-auth"] }
 "pipx:pre-commit" = "latest"
 "pipx:zerv-version" = "latest"
 ripgrep = "latest"

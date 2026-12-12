@@ -169,11 +169,11 @@ class GlobalSkillsMixin(MachineMixin):
                 f"Removed skill link {skills.shown(link, home)}: broken or undeclared"
             )
 
-    def _get_lint_steps(self) -> LintSteps:
+    def _get_lint_steps(self, **options: object) -> LintSteps:
         check = partial(LintStep, tier="fast", at="check", parallel=True)
         return (
             super()
-            ._get_lint_steps()
+            ._get_lint_steps(**options)
             .add(
                 {
                     "global-skills": check(self._lint_global_skills),

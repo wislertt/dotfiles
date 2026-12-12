@@ -43,7 +43,7 @@ jobs:
                   persist-credentials: false
 
             - name: setup-mise
-              uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+              uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
 
             - name: install-zsh
               # same as pre-commit.yml: lint runs `zsh -n`, and the Ubuntu runner ships without zsh

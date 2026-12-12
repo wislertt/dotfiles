@@ -9,11 +9,11 @@ from src.python.core import brewfiles, dotfile_entries, machines, repo, shell_fi
 
 
 class LintMixin(PythonSpace):
-    def _get_lint_steps(self) -> LintSteps:
+    def _get_lint_steps(self, **options: object) -> LintSteps:
         check = partial(LintStep, tier="fast", at="check", parallel=True)
         return (
             super()
-            ._get_lint_steps()
+            ._get_lint_steps(**options)
             .add(
                 {
                     "shell": check(self._lint_shell),

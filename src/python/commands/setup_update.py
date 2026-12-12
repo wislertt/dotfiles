@@ -106,8 +106,8 @@ class SetupUpdateMixin(
         self.ctx.run(["mise", "doctor"])
         self.ctx.run(["mise", "list", "--local"])
 
-    def _get_setup_dev_steps(self) -> SetupDevSteps:
-        steps = super()._get_setup_dev_steps()
+    def _get_setup_dev_steps(self, **options: object) -> SetupDevSteps:
+        steps = super()._get_setup_dev_steps(**options)
         # bakelib's brew steps run a blanket `brew upgrade`, and Homebrew holds only the Brewfiles;
         # `uv python upgrade` belongs to Update
         steps.remove(
@@ -131,8 +131,8 @@ class SetupUpdateMixin(
             }
         )
 
-    def _get_update_steps(self) -> UpdateSteps:
-        steps = super()._get_update_steps()
+    def _get_update_steps(self, **options: object) -> UpdateSteps:
+        steps = super()._get_update_steps(**options)
         steps.remove("brew-update", "brew-upgrade")
         tools = partial(UpdateStep, tier="tools", at="tools")
         return steps.add(
