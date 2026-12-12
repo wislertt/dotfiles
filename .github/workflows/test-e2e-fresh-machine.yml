@@ -72,8 +72,8 @@ jobs:
             - name: setup-dev
               run: bake setup-dev
 
-            - name: assert-setup-dev
-              run: bake assert-setup-dev
+            - name: check-setup-dev
+              run: bake check-setup-dev
 
             - name: check-global-skills-installed
               # setup-dev's Assert checks only declared skills, so an emptied public list would pass it unnoticed
