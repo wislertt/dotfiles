@@ -6,10 +6,10 @@ Public dotfiles, linked with mise and driven by `bake`. macOS and Linux are test
 
 Put each thing in exactly one home.
 
-- **Bitwarden**: secret values only, named `DOTFILES_*`. Test: would leaking it cause harm?
+- **Bitwarden**: secret values only, named `sc-{env}-{issuer}-{scope}-{kind}` (`sc-p-…` real values in project `personal`, `sc-d-…` dummies for CI in project `ci`). Test: would leaking it cause harm?
 - **Public repo**: secret references (names in `fnox.toml`, never values) and config that is the same on every machine and reveals nothing about the owner. Test: could a stranger read it with no loss?
 - **Private repo** (the `private/` submodule): anything that reveals an account, employer or work setup, or is personal. Still no secret values. Test: does it say who or where?
-- **Disposable**: state a machine regenerates and nothing versions (service passwords, OAuth tokens, containers, `~/.aws/sso/cache`, `.venv`, `.scratch/`). Test: can it be deleted and rebuilt?
+- **Disposable**: state a machine regenerates and nothing versions (service passwords, OAuth tokens, the AIClient2API key in `~/aiclient2api/api-key`, containers, `~/.aws/sso/cache`, `.venv`, `.scratch/`). Test: can it be deleted and rebuilt?
 
 ## Secrets
 

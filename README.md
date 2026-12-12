@@ -6,10 +6,10 @@ Machine setup for my computers, linked with [mise](https://mise.jdx.dev) and dri
 
 Each thing lives in exactly one home.
 
-- **Bitwarden**: secret values only, named `DOTFILES_*`.
+- **Bitwarden**: secret values only, named `sc-{env}-{issuer}-{scope}-{kind}` (`sc-p-…` real values in project `personal`, `sc-d-…` dummies for CI in project `ci`).
 - **Public repo**: secret references (names in `fnox.toml`, never values) and config that is the same on every machine and reveals nothing about the owner.
 - **Private repo** (the `private/` submodule): anything that reveals an account, employer or work setup, or is personal. Still no secret values.
-- **Disposable**: state a machine regenerates and nothing versions (service passwords, OAuth tokens, containers, `.venv`).
+- **Disposable**: state a machine regenerates and nothing versions (service passwords, OAuth tokens, the AIClient2API key in `~/aiclient2api/api-key`, containers, `.venv`).
 
 ## Four times
 
