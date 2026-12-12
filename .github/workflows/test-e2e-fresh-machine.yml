@@ -43,7 +43,7 @@ jobs:
                   persist-credentials: false
 
             - name: setup-mise
-              uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+              uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
 
             - name: install-zsh
               # same as pre-commit.yml: lint runs `zsh -n`, and the Ubuntu runner ships without zsh
@@ -72,8 +72,8 @@ jobs:
             - name: setup-dev
               run: bake setup-dev
 
-            - name: assert-setup-dev
-              run: bake assert-setup-dev
+            - name: check-setup-dev
+              run: bake check-setup-dev
 
             - name: check-global-skills-installed
               # setup-dev's Assert checks only declared skills, so an emptied public list would pass it unnoticed

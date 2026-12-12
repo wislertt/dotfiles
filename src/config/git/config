@@ -2,6 +2,9 @@
 	defaultBranch = main
 [commit]
 	gpgsign = true
+[hook "require-signed-commits"]
+	event = pre-push
+	command = ~/.config/git/hooks/require-signed-commits
 [status]
 	submoduleSummary = true
 [diff]

@@ -7,7 +7,7 @@ hash = "sha256:86d5f5f8e403cc7876f5d1f2229bdeb07d4db25bc549cb28badb776e1b17edf8"
 
 [managed-content.".gitignore"]
 template = "bakelib.spaces.base:gitignore"
-hash = "sha256:5e92c269f362a5dc244621045556255cb74b411c1534654bd236b75911f36ae3"
+hash = "sha256:453a67c858af1618c2b382ee0ba6f388c46e73e99d13dc5189f8ee69de17d79c"
 editable.repo = "# the Python template above ignores lib/; src/lib holds data read by src/bin scripts\n!src/lib/\n\n# Homebrew bundle lock: never written here (ADR 0002)\nBrewfile.lock.json\n\n# kept from the toptal template this file used before managed content\n# Icon must end with two \\r\nIcon[\r]\n*.icloud\n*.py,cover\n.pdm.toml\npoetry.toml\npyrightconfig.json\n.history\n.ionide\n"
 
 [managed-content.".pre-commit-config.yaml"]

@@ -6,15 +6,15 @@ container="aiclient2api"
 image="justlikemaki/aiclient-2-api:latest"
 port=3000
 data_dir="${HOME}/aiclient2api"
-secret="AICLIENT2API_API_KEY"
+key_file="${data_dir}/api-key"
 
-# The proxy key comes from bake (fnox) at start, so no config file holds it.
-script="$(readlink -f "${BASH_SOURCE[0]}")"
-repo="$(cd "${script%/*}/../.." && pwd)"
-if ! api_key="$(bake -C "${repo}" secret get "${secret}" 2>/dev/null)" || [[ -z "${api_key}" ]]; then
-    echo "Error: ${secret} not available. Run: bake -C ${repo} setup-fnox" >&2
-    exit 1
+# Each Mac generates its own proxy key on first start; the proxy only listens on localhost.
+mkdir -p "${data_dir}"
+chmod 700 "${data_dir}"
+if [[ ! -s "${key_file}" ]]; then
+    (umask 077 && openssl rand -hex 32 >"${key_file}")
 fi
+api_key="$(<"${key_file}")"
 # The key is fixed when the container is created, so a label tells a rotated key apart.
 key_id="$(printf %s "${api_key}" | shasum -a 256 | cut -c1-12)"
 

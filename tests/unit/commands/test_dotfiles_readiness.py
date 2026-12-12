@@ -21,11 +21,11 @@ def no_global_skills() -> Iterator[None]:
 def set_up_machine(
     bakebook: bakefile.MyBakebook, fake_vault: FakeVault, tmp_path: Path
 ) -> bakefile.MyBakebook:
-    """Age key present and the bootstrap token stored; secrets resolve unless a test says not."""
+    """Age key present and the seed secret stored; secrets resolve unless a test says not."""
     key = tmp_path / "age.txt"
     key.write_text("key")
     bakebook.fnox_age_key_file = key
-    fake_vault.values.update(bakefile.MyBakebook.fnox_bootstrap_secrets)
+    fake_vault.values.update(bakefile.MyBakebook.fnox_seed_secrets)
     return bakebook
 
 
@@ -46,6 +46,33 @@ def test_missing_age_key_fails_the_assert(
     with pytest.raises(SystemExit) as exc:
         bakebook._assert_dotfiles_readiness()
     assert exc.value.code == 1
+
+
+def test_missing_seed_secret_fails_the_assert(
+    set_up_machine: bakefile.MyBakebook,
+    fake_vault: FakeVault,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fake_vault.values.clear()
+    for name in ("FNOX_BWS_ACCESS_TOKEN", "BWS_ACCESS_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
+    with pytest.raises(SystemExit) as exc:
+        set_up_machine._assert_dotfiles_readiness()
+    assert exc.value.code == 1
+    assert "seed secret FNOX_BWS_ACCESS_TOKEN not set" in capsys.readouterr().err
+
+
+def test_seed_secret_in_env_passes_the_assert(
+    set_up_machine: bakefile.MyBakebook,
+    fake_vault: FakeVault,
+    fnox_returncode: dict[str, int],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    del fnox_returncode
+    fake_vault.values.clear()
+    monkeypatch.setenv("FNOX_BWS_ACCESS_TOKEN", "dummy")
+    set_up_machine._assert_dotfiles_readiness()
 
 
 def test_unresolved_secret_fails_the_assert(

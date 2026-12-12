@@ -1,0 +1,21 @@
+#!/bin/sh
+# pre-push hook: refuse to push commits with no signature (plumbing like `git commit-tree` skips commit.gpgsign)
+remote="$1"
+status=0
+while read -r local_ref local_sha _remote_ref remote_sha; do
+	case "${local_sha}" in *[!0]*) ;; *) continue ;; esac
+	case "${remote_sha}" in
+		*[!0]*) range="${remote_sha}..${local_sha}" ;;
+		*) range="${local_sha} --not --remotes=${remote}" ;;
+	esac
+	# shellcheck disable=SC2086
+	log=$(git log --format='%G? %h %s' ${range}) || exit 1
+	unsigned=$(printf '%s\n' "${log}" | sed -n 's/^N //p')
+	if [ -n "${unsigned}" ]; then
+		echo "Unsigned commits in ${local_ref}:" >&2
+		printf '%s\n' "${unsigned}" | sed 's/^/  /' >&2
+		status=1
+	fi
+done
+[ "${status}" -eq 0 ] || echo "Sign them before pushing, or bypass with --no-verify." >&2
+exit "${status}"

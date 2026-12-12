@@ -66,17 +66,17 @@ class RepoSkillsMixin(BaseSpace):
         group_kwargs[SKILLS_GROUP] = GroupKwargs(help="Repo skills, installed by apm")
         return group_kwargs
 
-    def _get_setup_dev_steps(self) -> SetupDevSteps:
+    def _get_setup_dev_steps(self, **options: object) -> SetupDevSteps:
         sync = SetupDevStep(self.repo_skills_sync, at="project")
-        return super()._get_setup_dev_steps().add({"repo-skills-sync": sync})
+        return super()._get_setup_dev_steps(**options).add({"repo-skills-sync": sync})
 
-    def _get_update_steps(self) -> UpdateSteps:
+    def _get_update_steps(self, **options: object) -> UpdateSteps:
         update = UpdateStep(self.repo_skills_update, at="project")
-        return super()._get_update_steps().add({"repo-skills-update": update})
+        return super()._get_update_steps(**options).add({"repo-skills-update": update})
 
-    def _get_lint_steps(self) -> LintSteps:
+    def _get_lint_steps(self, **options: object) -> LintSteps:
         check = LintStep(self.repo_skills_check, tier="fast", at="check", parallel=True)
-        return super()._get_lint_steps().add({"repo-skills-check": check})
+        return super()._get_lint_steps(**options).add({"repo-skills-check": check})
 
     def _repo_skills_apm(
         self,

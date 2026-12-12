@@ -8,10 +8,10 @@ from unittest.mock import PropertyMock, patch
 
 import pytest
 import typer
+from bake import Steps
 from bake.ui import console as bake_console
 from bake.ui.look import MARKS
 from bake.utils.settings import PlatformType
-from bakelib import Steps
 
 from src.python import bakefile
 from src.python.core import repo

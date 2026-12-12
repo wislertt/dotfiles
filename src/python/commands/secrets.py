@@ -5,11 +5,11 @@ from bakelib import FnoxSpace
 from bakelib.refreshable_cache import FetchFn, FnoxFetchFn
 
 # Names the scripts in src/bin read with `bake secret get`; the references live in fnox.toml
-SECRET_KEYS = ("CLAUDE_GLM_AUTH_TOKEN", "AICLIENT2API_API_KEY")
+SECRET_KEYS = ("CLAUDE_GLM_AUTH_TOKEN",)
 
 
 class SecretsMixin(FnoxSpace[str | None]):
-    fnox_bootstrap_secrets: ClassVar[Mapping[str, str]] = {
+    fnox_seed_secrets: ClassVar[Mapping[str, str]] = {
         "FNOX_BWS_ACCESS_TOKEN": "Bitwarden access token",
     }
 
