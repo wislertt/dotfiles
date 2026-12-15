@@ -10,7 +10,7 @@ Status: ready-for-agent
 
 - `bake -g commit` commits both repos from any directory onto a per-machine branch, `working-<machine tag>`, private first and public with the new pointer.
 - `bake -g sync-status` prints where both repos stand and the next step, as a table for the owner and JSON for the skill.
-- A Global Own skill, `dotfiles-sync`, runs **Sync**: it lands this machine's working branch on main in both repos (locally by default, through a draft PR when CI must check the change), watches CD, then brings main back to this machine.
+- A Global Own skill, `dotfiles-sync`, runs **Sync**: it lands this machine's working branch on main in both repos (locally by default, through a PR it merges once CI passes when CI must check the change), watches CD, then brings main back to this machine.
 - Both repos adopt bakelib's `BaseFactory` and `LocalMarkdownTrackerFactory` on the latest bakefile, so each has the standard Steering files, its own tracker and, for private, its own glossary.
 
 ## User Stories
@@ -41,15 +41,15 @@ Status: ready-for-agent
 24. As the owner, I want Sync to squash merge into local main by default, so that most changes land without a PR.
 25. As the owner, I want Sync to run `bake lint` and the unit tests before pushing main, so that a broken change does not reach main.
 26. As the owner, I want Sync to stop with main unpushed when a check fails, so that I can fix it first.
-27. As the owner, I want private landed and pushed before public, so that public's pointer can name a commit on private main.
-28. As the owner, I want Sync to repoint public's `private` at the new private main before landing public, so that public never records a commit that exists only on a working branch.
+27. As the owner, I want private landed and pushed before public on a local landing, and public's PR merged before private's on the PR path, so that public's pointer can name a commit on private main and private's CI, which checks out public main, sees public's change.
+28. As the owner, I want Sync to pin public's `private` at private main in every public landing and every public PR, then bump it once private lands, so that public never records a commit that exists only on a working branch.
 29. As the owner, I want Sync to watch both CD runs after pushing and report the result, so that I know when something fails.
 30. As the owner, I want a CD failure reported and never reverted automatically, so that I decide how to fix it.
-31. As the owner, I want Sync to suggest a PR, with its reason, when the change touches CI workflows, bootstrap (mise tools, Brewfiles, Setup code) or something only Linux CI can check, so that risky changes get CI before they land.
+31. As the owner, I want Sync to choose a PR, with its reason, when the change touches CI workflows, bootstrap (mise tools, Brewfiles, Setup code) or something only Linux CI can check, so that risky changes get CI before they land.
 32. As the owner, I want to override the suggestion with `pr` or `local`, so that I have the final say.
-33. As the owner, I want Sync to stop after opening a draft PR, so that I review and merge it myself.
-34. As the owner, I want running `/dotfiles-sync` again after I merge to pick up where it left off, so that I need no special keyword.
-35. As the owner, I want Sync never to mark a PR ready or merge it, so that merging stays my decision.
+33. As the owner, I want Sync to open the PR as a draft, wait for its checks, mark it ready and squash merge it with the Conventional Commit title, so that one command runs the whole round with CI as the gate.
+34. As the owner, I want a failing check to stop Sync with the PR open, and running `/dotfiles-sync` again to resume it (push new commits, wait, merge, go on), so that I need no special keyword.
+35. As the owner, I want the CI waits and merges to run in Sync's background subagent, so that my session stays free while CI runs.
 36. As the owner, I want the working branch hard-reset to main after it lands, so that the next round starts clean without fake conflicts from the squash.
 37. As the owner, I want the reset to happen only once nothing is left that did not land, so that no work is lost.
 38. As the owner, I want the remote working branch deleted after it lands, so that old backups do not pile up.
@@ -84,14 +84,17 @@ Status: ready-for-agent
 - **sync-status** shows, per repo: branch, ahead and behind origin/main, uncommitted count, and the PR from the working branch (number and state). It also shows the pointer check (public pins vs private main), the latest CD run on each main (status, age, URL), and `next`. Default output is a table; `--json` gives the same fields for the skill.
 - **The `next` rule** is fixed, first match wins:
     1. uncommitted changes: commit;
-    2. private has unlanded commits: sync private;
-    3. pointer stale: repoint;
-    4. public has unlanded commits: sync public;
-    5. a CD run is in progress or failed: watch or report;
-    6. otherwise: up to date.
-       An open PR in either repo means waiting for the owner to merge.
+    2. an open PR in either repo: resume it (wait for its checks, merge);
+    3. a merged PR whose commits landed under new SHAs (squash or rebase merge): finish the PR;
+    4. unlanded commits in a repo whose GitHub facts are unknown (gh did not answer, or the merged PR's head could not be fetched): stop, since the work may already be on main;
+    5. private has unlanded commits: sync private;
+    6. pointer stale: repoint;
+    7. public has unlanded commits: sync public;
+    8. either repo is behind origin/main: pull;
+    9. a CD run is in progress or failed: watch or report;
+    10. otherwise: up to date.
 - **Bake commits and reports only.** Merging, PRs, conflicts, squash messages and CD watching are the skill's.
-- **dotfiles-sync:** a Global Own skill in the private companion, linked from the checkout per ADR 0004. It covers what the global `git-fetch` skill does for these two repos. Running it is the owner's permission for that run to commit everything uncommitted in both repos (through `bake -g commit`), squash merge into local main and push main. It never marks a PR ready or merges one.
+- **dotfiles-sync:** a Global Own skill in the private companion, linked from the checkout per ADR 0004. It covers what the global `git-fetch` skill does for these two repos. Running it is the owner's permission for that run to commit everything uncommitted in both repos (through `bake -g commit`), squash merge into local main and push main, and to mark ready and squash merge a PR whose checks pass. A PR whose checks fail stays open for the owner.
 - **Local path, per repo, private first:**
     1. Fetch and rebase the working branch onto origin/main; stop on a conflict.
     2. Write one Conventional Commit message from the whole diff and commit with it without asking.
@@ -100,7 +103,12 @@ Status: ready-for-agent
     5. Push main.
     6. For public, repoint `private` at private main first.
     7. Watch both CD runs and report. Never revert.
-- **PR path:** suggested with a reason for changes to CI workflows, bootstrap (mise tools, Brewfiles, Setup code) or anything only Linux CI can check; `pr` and `local` override. It pushes the working branch and opens a draft PR, then stops. The next run detects the merge from the PR's state and continues.
+- **PR path:** chosen with a reason for changes to CI workflows, bootstrap (mise tools, Brewfiles, Setup code) or anything only Linux CI can check; `pr` and `local` override. One run does the whole round in the background subagent, public first, then private, then the pointer:
+    1. Open each PR as a draft, wait for its checks, mark it ready and squash merge it with the Conventional Commit title. CI is the gate, not an owner review.
+    2. Public before private, since private's CI checks out public main and public's CI never reads private.
+    3. Public's PR head pins `private` at private's origin/main, as one signed commit on top of the working branch built in a throwaway index, so the local branch and the private checkout stay put. Once private lands, public's pointer lands locally as `chore: bump private`.
+    4. A failing check stops the run with the PR open and nothing merged. The next run reads `wait-for-pr` and resumes: push new commits, wait, merge, go on.
+    5. CI waits run as a background command or in polling rounds under 9 minutes, since a Bash call ends at 10.
 - **After landing:** fast-forward main, hard-reset the working branch to it only once nothing unlanded remains, and delete the remote working branch.
 - **Bringing main back:**
     - Rebase this machine's working branch onto the new main, update the submodule and run `bake apply`.
@@ -122,7 +130,7 @@ Status: ready-for-agent
 ## Out of Scope
 
 - `ZervFlowFactory` and generated CI and CD workflows (a separate ticket).
-- Merging PRs or marking them ready from the skill.
+- Merging a PR whose checks failed.
 - Automatic revert or rollback on a CD failure.
 - Running `bake setup-dev` from Sync.
 - Moving the `commit` and `sync-status` commands into bakelib.

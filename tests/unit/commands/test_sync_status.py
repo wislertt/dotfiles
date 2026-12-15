@@ -215,6 +215,7 @@ def test_an_open_pr_means_waiting_for_the_owner(
         "number": 12,
         "state": "OPEN",
         "url": "https://example.test/pull/12",
+        "head_sha": None,
     }
     assert shown["next"] == "wait-for-pr"
 
@@ -264,3 +265,94 @@ def test_the_default_output_is_the_table(
     assert f"matches private main ({repos.pointer()[:7]})" in lines[7]
     assert lines[8].startswith("next         commit")
     assert lines[-1] == "public cd    https://example.test/run/1"
+
+
+def _merged_pr(
+    book: bakefile.MyBakebook,
+    repos: Repos,
+    github: dict[Repo, sync.GitHubFacts],
+    *,
+    review_fix: str | None = None,
+) -> str:
+    """Private's working commit, squash merged as PR 1 with gh reporting it merged."""
+    repos.edit(repos.private, "notes.md")
+    book.commit()
+    head = repos.squash_merge_pr(
+        repos.private, repos.private_origin, 1, review_fix=review_fix
+    )
+    pr = sync.PullRequest(1, "MERGED", "https://example.test/pull/1", head)
+    github[Repo.PRIVATE] = sync.GitHubFacts(pr=pr, cd=RUN)
+    return head
+
+
+def test_a_squash_merged_pr_means_finishing_it_not_landing_again(
+    git_book: bakefile.MyBakebook,
+    repos: Repos,
+    github: dict[Repo, sync.GitHubFacts],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    head = _merged_pr(git_book, repos, github)
+    shown = _status(git_book, capsys)
+    assert shown["private"]["ahead"] == 0
+    assert shown["private"]["landed_by_pr"] == 1
+    assert shown["private"]["pr"]["head_sha"] == head
+    assert shown["next"] == "finish-pr"
+
+
+def test_work_after_the_merged_pr_counts_as_ahead(
+    git_book: bakefile.MyBakebook,
+    repos: Repos,
+    github: dict[Repo, sync.GitHubFacts],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _merged_pr(git_book, repos, github)
+    repos.edit(repos.private, "later.md")
+    git_book.commit()
+    shown = _status(git_book, capsys)
+    assert shown["private"]["ahead"] == 1
+    assert shown["private"]["landed_by_pr"] == 1
+    assert shown["next"] == "finish-pr"
+
+
+def test_an_old_merged_pr_does_not_hide_new_work(
+    git_book: bakefile.MyBakebook,
+    repos: Repos,
+    github: dict[Repo, sync.GitHubFacts],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _merged_pr(git_book, repos, github)
+    repos.finish(repos.private)
+    repos.edit(repos.private, "later.md")
+    git_book.commit()
+    shown = _status(git_book, capsys)
+    assert shown["private"]["ahead"] == 1
+    assert shown["private"]["landed_by_pr"] == 0
+    assert shown["next"] == "sync-private"
+
+
+def test_a_head_only_on_the_pr_ref_is_fetched(
+    git_book: bakefile.MyBakebook,
+    repos: Repos,
+    github: dict[Repo, sync.GitHubFacts],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _merged_pr(git_book, repos, github, review_fix="fix.md")
+    shown = _status(git_book, capsys)
+    assert shown["private"]["ahead"] == 0
+    assert shown["private"]["landed_by_pr"] == 1
+    assert shown["next"] == "finish-pr"
+
+
+def test_a_merged_head_not_fetched_holds_the_landing(
+    git_book: bakefile.MyBakebook,
+    repos: Repos,
+    github: dict[Repo, sync.GitHubFacts],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _merged_pr(git_book, repos, github, review_fix="fix.md")
+    capsys.readouterr()
+    git_book.sync_status(json_output=True, fetch=False)
+    shown = json.loads(capsys.readouterr().out)
+    assert shown["private"]["ahead"] == 1
+    assert shown["private"]["landed_by_pr"] is None
+    assert shown["next"] == "github-unknown"

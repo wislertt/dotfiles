@@ -17,8 +17,10 @@ def _repo(
     uncommitted: int = 0,
     ahead: int = 0,
     behind: int = 0,
+    landed_by_pr: int | None = 0,
     pr: str | None = None,
     cd: str | None = "success",
+    known: bool = True,
 ) -> sync.RepoStatus:
     snapshot = RepoSnapshot(
         branch="working-a1b2c3",
@@ -26,6 +28,7 @@ def _repo(
         uncommitted=uncommitted,
         containing=frozenset({"working-a1b2c3"}),
         ahead=ahead,
+        landed_by_pr=landed_by_pr,
         behind=behind,
         main=MAIN,
         pinned=MAIN if repo is Repo.PUBLIC else None,
@@ -34,6 +37,7 @@ def _repo(
     github = sync.GitHubFacts(
         pr=sync.PullRequest(7, pr, "https://example.test/pull/7") if pr else None,
         cd=sync.CdRun(cd, WHEN, "https://example.test/run/1") if cd else None,
+        known=known,
     )
     return sync.RepoStatus(repo, snapshot, github)
 
@@ -94,6 +98,27 @@ def _status(
             sync.NextStep.SYNC_PRIVATE,
         ),
         (_status(private=_repo(Repo.PRIVATE, pr="CLOSED")), sync.NextStep.UP_TO_DATE),
+        (
+            _status(private=_repo(Repo.PRIVATE, pr="MERGED", landed_by_pr=2)),
+            sync.NextStep.FINISH_PR,
+        ),
+        (
+            _status(public=_repo(Repo.PUBLIC, pr="MERGED", landed_by_pr=1)),
+            sync.NextStep.FINISH_PR,
+        ),
+        (
+            _status(private=_repo(Repo.PRIVATE, pr="MERGED", behind=1)),
+            sync.NextStep.PULL,
+        ),
+        (
+            _status(private=_repo(Repo.PRIVATE, ahead=1, known=False)),
+            sync.NextStep.GITHUB_UNKNOWN,
+        ),
+        (
+            _status(public=_repo(Repo.PUBLIC, pr="MERGED", ahead=1, landed_by_pr=None)),
+            sync.NextStep.GITHUB_UNKNOWN,
+        ),
+        (_status(public=_repo(Repo.PUBLIC, known=False)), sync.NextStep.UP_TO_DATE),
     ],
     ids=[
         "up-to-date",
@@ -115,6 +140,12 @@ def _status(
         "open-pr-in-public",
         "merged-pr-lands-next",
         "closed-pr-ignored",
+        "merged-pr-in-private-finishes",
+        "merged-pr-in-public-finishes",
+        "old-merged-pr-ignored",
+        "unlanded-work-with-gh-unknown",
+        "unlanded-work-with-merged-head-unknown",
+        "gh-unknown-with-nothing-to-land",
     ],
 )
 def test_next_step(status: sync.Status, expected: sync.NextStep) -> None:
@@ -131,6 +162,20 @@ def test_next_step(status: sync.Status, expected: sync.NextStep) -> None:
         (
             _status(private=_repo(Repo.PRIVATE, ahead=1, pr="OPEN"), pinned=OTHER),
             sync.NextStep.WAIT_FOR_PR,
+        ),
+        (
+            _status(
+                private=_repo(Repo.PRIVATE, landed_by_pr=1),
+                public=_repo(Repo.PUBLIC, pr="OPEN"),
+            ),
+            sync.NextStep.WAIT_FOR_PR,
+        ),
+        (
+            _status(
+                private=_repo(Repo.PRIVATE, ahead=1, landed_by_pr=1, pr="MERGED"),
+                pinned=OTHER,
+            ),
+            sync.NextStep.FINISH_PR,
         ),
         (
             _status(private=_repo(Repo.PRIVATE, ahead=1), pinned=OTHER),
@@ -167,6 +212,8 @@ def test_next_step(status: sync.Status, expected: sync.NextStep) -> None:
     ids=[
         "commit-before-anything",
         "open-pr-before-landing",
+        "open-pr-before-finishing",
+        "finish-before-landing",
         "private-before-repoint",
         "repoint-before-public",
         "public-before-cd",
@@ -203,9 +250,13 @@ def test_without_private_checked_out_only_public_counts() -> None:
 
 
 def test_parse_pull_request_reads_the_newest() -> None:
-    text = '[{"number":12,"state":"OPEN","url":"https://example.test/pull/12"}]'
+    text = (
+        '[{"number":12,"state":"MERGED","url":"https://example.test/pull/12",'
+        f'"headRefOid":"{OTHER}"}},'
+        '{"number":3,"state":"MERGED","url":"https://example.test/pull/3"}]'
+    )
     assert sync.parse_pull_request(text) == sync.PullRequest(
-        12, "OPEN", "https://example.test/pull/12"
+        12, "MERGED", "https://example.test/pull/12", OTHER
     )
 
 
@@ -275,6 +326,13 @@ def test_table_without_private_or_gh() -> None:
         "cd on main   -                ? (gh did not answer)\n"
         "pointer      unknown: private is not checked out\n"
         "next         bring main back: run /dotfiles-sync"
+    )
+
+
+def test_table_resumes_an_open_pr() -> None:
+    status = _status(public=_repo(Repo.PUBLIC, ahead=1, pr="OPEN"))
+    assert sync.table(status, WHEN).splitlines()[8] == (
+        "next         merge the open PR once CI passes: run /dotfiles-sync"
     )
 
 
