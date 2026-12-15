@@ -150,6 +150,35 @@ class Repos:
         git(other, "push", "-q", "origin", "main")
         return landed
 
+    def squash_merge_pr(
+        self, path: Path, origin: Path, number: int, review_fix: str | None = None
+    ) -> str:
+        """The owner squash merges PR `number`; `review_fix` leaves its head only on the PR ref."""
+        git(path, "push", "-q", "-u", "origin", WORKING)
+        other = self.root / f"merger-{origin.stem}"
+        if not other.exists():
+            git(self.root, "clone", "-q", str(origin), str(other))
+        git(other, "fetch", "-q", "origin")
+        if review_fix:
+            git(other, "switch", "-q", "-C", WORKING, f"origin/{WORKING}")
+            self._commit(other, review_fix, "fix\n")
+            git(other, "push", "-q", "origin", WORKING)
+        head = git(other, "rev-parse", f"origin/{WORKING}")
+        git(origin, "update-ref", f"refs/pull/{number}/head", head)
+        git(other, "switch", "-q", "-C", "main", "origin/main")
+        git(other, "merge", "-q", "--squash", f"origin/{WORKING}")
+        git(other, "commit", "-q", "-m", f"feat: the PR (#{number})")
+        git(other, "push", "-q", "origin", "main")
+        if review_fix:
+            git(other, "push", "-q", "origin", "--delete", WORKING)
+        return head
+
+    def finish(self, path: Path) -> None:
+        """What Sync does after a merged PR: the working branch reset to the new origin/main."""
+        git(path, "fetch", "-q", "origin")
+        git(path, "switch", "-q", WORKING)
+        git(path, "reset", "-q", "--hard", "origin/main")
+
     def on_branch(self, path: Path, branch: str) -> None:
         git(path, "switch", "-q", "-C", branch)
 

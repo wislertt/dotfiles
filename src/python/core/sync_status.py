@@ -10,6 +10,8 @@ from src.python.core.sync import Repo, RepoSnapshot
 class NextStep(Enum):
     COMMIT = "commit"
     WAIT_FOR_PR = "wait-for-pr"
+    FINISH_PR = "finish-pr"
+    GITHUB_UNKNOWN = "github-unknown"
     SYNC_PRIVATE = "sync-private"
     REPOINT = "repoint"
     SYNC_PUBLIC = "sync-public"
@@ -37,6 +39,7 @@ class PullRequest:
     number: int
     state: str  # a PrState
     url: str
+    head_sha: str | None = None
 
 
 @dataclass(frozen=True)
@@ -122,6 +125,14 @@ def next_step(status: Status) -> NextStep:
         return NextStep.COMMIT
     if any(r.github.pr and r.github.pr.state == PrState.OPEN for r in status.repos):
         return NextStep.WAIT_FOR_PR
+    if any(snap.landed_by_pr for snap in snaps):
+        return NextStep.FINISH_PR
+    # unlanded work may be a merged PR in disguise, so landing it waits for gh
+    if any(
+        r.snapshot.ahead and (not r.github.known or r.snapshot.landed_by_pr is None)
+        for r in status.repos
+    ):
+        return NextStep.GITHUB_UNKNOWN
     if status.private and status.private.snapshot.ahead:
         return NextStep.SYNC_PRIVATE
     if status.pointer_stale:
@@ -139,11 +150,12 @@ def next_step(status: Status) -> NextStep:
 
 
 def parse_pull_request(text: str) -> PullRequest | None:
-    """The newest PR from `gh pr list --json number,state,url`."""
+    """The newest PR from `gh pr list --json number,state,url,headRefOid`."""
     prs = json.loads(text or "[]")
     if not prs:
         return None
-    return PullRequest(prs[0]["number"], prs[0]["state"], prs[0]["url"])
+    pr = prs[0]
+    return PullRequest(pr["number"], pr["state"], pr["url"], pr.get("headRefOid"))
 
 
 def parse_cd_run(text: str) -> CdRun | None:
@@ -175,8 +187,15 @@ def _repo_json(status: RepoStatus, now: datetime) -> dict[str, object]:
         "branch": snap.branch,
         "ahead": snap.ahead,
         "behind": snap.behind,
+        "landed_by_pr": snap.landed_by_pr,
         "uncommitted": snap.uncommitted,
-        "pr": pr and {"number": pr.number, "state": pr.state, "url": pr.url},
+        "pr": pr
+        and {
+            "number": pr.number,
+            "state": pr.state,
+            "url": pr.url,
+            "head_sha": pr.head_sha,
+        },
         "cd": cd
         and {
             "status": cd.status,
@@ -207,7 +226,9 @@ def to_json(
 
 _NEXT_TEXT = {
     NextStep.COMMIT: "commit: run `bake -g commit`",
-    NextStep.WAIT_FOR_PR: "wait for the owner to merge the open PR",
+    NextStep.WAIT_FOR_PR: "merge the open PR once CI passes: run /dotfiles-sync",
+    NextStep.FINISH_PR: "finish the merged PR: run /dotfiles-sync",
+    NextStep.GITHUB_UNKNOWN: "rerun once gh answers, since a merged PR may hold the work",
     NextStep.SYNC_PRIVATE: "sync private: run /dotfiles-sync",
     NextStep.REPOINT: "repoint public at private main: run /dotfiles-sync",
     NextStep.SYNC_PUBLIC: "sync public: run /dotfiles-sync",

@@ -24,7 +24,8 @@ class RepoSnapshot:
     branches: frozenset[str]
     uncommitted: int
     containing: frozenset[str]  # local and remote branches that already hold HEAD
-    ahead: int = 0  # commits on HEAD or the working branch that origin/main lacks
+    ahead: int = 0  # unlanded commits, on HEAD or the working branch
+    landed_by_pr: int | None = 0  # None when the merged PR's head is not here
     behind: int = 0
     main: str | None = None  # origin/main as last fetched
     pinned: str | None = None  # the private commit HEAD records, public only
@@ -49,11 +50,25 @@ def _gitlink(entry: str) -> str | None:
     return fields[2] if len(fields) >= 3 and fields[1] == "commit" else None
 
 
-def read_snapshot(git: Git, working: str | None = None) -> RepoSnapshot:
+def read_snapshot(
+    git: Git, working: str | None = None, merged_head: str | None = None
+) -> RepoSnapshot:
+    """Commits `merged_head` (a merged PR's head) holds count as landed, not ahead."""
     heads = ("--format=%(refname:short)", "refs/heads")
     branches = frozenset(_lines(git("for-each-ref", *heads)))
     # commits on the working branch count even when HEAD is detached or on main
     tips = ["HEAD", *([working] if working in branches else [])]
+    off_main = _count(git("rev-list", "--count", *tips, "^origin/main"))
+    known_head = bool(
+        merged_head
+        and git("rev-parse", "--verify", "--quiet", f"{merged_head}^{{commit}}")
+    )
+    ahead = (
+        _count(git("rev-list", "--count", *tips, "^origin/main", f"^{merged_head}"))
+        if known_head
+        else off_main
+    )
+    landed_by_pr = None if merged_head and not known_head else off_main - ahead
     return RepoSnapshot(
         branch=git("symbolic-ref", "--quiet", "--short", "HEAD").strip() or None,
         branches=branches,
@@ -61,7 +76,8 @@ def read_snapshot(git: Git, working: str | None = None) -> RepoSnapshot:
         containing=frozenset(
             _lines(git("for-each-ref", "--contains=HEAD", *heads, "refs/remotes"))
         ),
-        ahead=_count(git("rev-list", "--count", *tips, "^origin/main")),
+        ahead=ahead,
+        landed_by_pr=landed_by_pr,
         behind=_count(git("rev-list", "--count", "origin/main", "^HEAD")),
         main=git("rev-parse", "--verify", "--quiet", "origin/main").strip() or None,
         pinned=_gitlink(git("ls-tree", "HEAD", "--", POINTER)),

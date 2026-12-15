@@ -60,8 +60,9 @@ class SyncMixin(GitMixin):
         for which, path in self._repos():
             if fetch:
                 self._git(path, "fetch", "--quiet", "origin")
-            snapshots[which] = self._snapshot(path, branch)
             github[which] = self._github(path, branch)
+            merged = self._fetch_merged_head(path, github[which].pr, fetch=fetch)
+            snapshots[which] = self._snapshot(path, branch, merged)
         status = status_core.Status.from_snapshots(snapshots, github)
         now = datetime.now(UTC)
         if json_output:
@@ -98,7 +99,7 @@ class SyncMixin(GitMixin):
                 "--limit",
                 "1",
                 "--json",
-                "number,state,url",
+                "number,state,url,headRefOid",
             )
             if branch
             else "[]"
@@ -128,8 +129,21 @@ class SyncMixin(GitMixin):
         checked_out = [(Repo.PRIVATE, private)] if private else []
         return [*checked_out, (Repo.PUBLIC, repo.ROOT)]
 
-    def _snapshot(self, path: Path, working: str | None = None) -> RepoSnapshot:
-        return read_snapshot(lambda *args: self._git(path, *args), working)
+    def _snapshot(
+        self, path: Path, working: str | None = None, merged_head: str | None = None
+    ) -> RepoSnapshot:
+        return read_snapshot(lambda *args: self._git(path, *args), working, merged_head)
+
+    def _fetch_merged_head(
+        self, path: Path, pr: status_core.PullRequest | None, *, fetch: bool
+    ) -> str | None:
+        """A merged PR's head SHA, fetched from its PR ref when missing here."""
+        if not pr or pr.state != status_core.PrState.MERGED or not pr.head_sha:
+            return None
+        missing = self._git(path, "cat-file", "-t", pr.head_sha).strip() != "commit"
+        if missing and fetch:
+            self._git(path, "fetch", "--quiet", "origin", f"refs/pull/{pr.number}/head")
+        return pr.head_sha
 
     def _commit_repo(
         self, which: Repo, path: Path, tag: str, target: str, message: str | None
