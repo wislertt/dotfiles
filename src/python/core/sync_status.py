@@ -188,8 +188,11 @@ def _repo_json(status: RepoStatus, now: datetime) -> dict[str, object]:
     }
 
 
-def to_json(status: Status, now: datetime) -> dict[str, object]:
+def to_json(
+    status: Status, now: datetime, working_branch: str | None = None
+) -> dict[str, object]:
     return {
+        "working_branch": working_branch,
         "private": status.private and _repo_json(status.private, now),
         "public": _repo_json(status.public, now),
         "pointer": {

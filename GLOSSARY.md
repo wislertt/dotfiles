@@ -8,7 +8,7 @@ A machine's shared shell, tool and script configuration, kept as a public repo w
 
 **Apply**:
 Run with `bake apply`. The ritual that links the repo's files into place and then Asserts that Use will succeed. Cheap and safe to repeat.
-_Avoid_: Install, deploy, sync
+_Avoid_: Install, deploy
 
 **Setup**:
 Run with `bake setup-dev`. The ritual that prepares a machine: installs what is missing (tools, macOS apps), applies macOS settings that changed, sets up secrets access, and ends with an Apply. Never upgrades anything already installed. Needed once per machine, which on a fresh machine includes getting the tool manager in place, and again when a new tool needs to take effect.
@@ -72,6 +72,10 @@ _Avoid_: machine ID (the unhashed ID it comes from), machine name
 `working-<machine tag>`, the one long-lived branch a machine commits dotfiles work to with `bake -g commit`, named the same in the public repo and its private companion. One per machine, so two machines never push to the same branch.
 _Avoid_: feature branch, `working` (the single branch every machine shared before)
 
+**Sync**:
+Run with `/dotfiles-sync`. Landing this machine's Working branch on main in both repos, private first and then public repointed at the new private main, then bringing main back to this machine. It lands locally by default, through a draft PR when CI must check the change.
+_Avoid_: deploy, release, pull (bringing main back is only its last part)
+
 **Disposable**:
 State a machine regenerates and nothing versions, so it is never backed up or edited by hand.
 _Avoid_: Temp, cache (a cache is one kind of disposable)
@@ -132,4 +136,4 @@ _Avoid_: Secret, key, token, credential
 
 **Refresh**:
 Re-fetching secret values into the local cache so the next start sees the current ones. It changes the cache and nothing else.
-_Avoid_: Sync, rotate (rotating changes the value itself)
+_Avoid_: rotate (rotating changes the value itself)

@@ -10,7 +10,7 @@ from bakelib.spaces.misc import fnox as fnox_space
 
 from src.python.commands.global_skills import GlobalSkillsMixin
 from src.python.commands.secrets import SECRET_KEYS
-from src.python.core import claude_permissions, repo
+from src.python.core import claude_settings, repo
 
 
 class ApplyMixin(GlobalSkillsMixin, FnoxSpace[str | None]):
@@ -20,7 +20,7 @@ class ApplyMixin(GlobalSkillsMixin, FnoxSpace[str | None]):
         force: Annotated[
             bool,
             typer.Option(
-                help="Let the dotfiles win: overwrite conflicting files and reset Claude Code's permission lists to ours"
+                help="Let the dotfiles win: overwrite conflicting files and reset Claude Code's permission and hook lists to ours"
             ),
         ] = False,
     ) -> None:
@@ -28,33 +28,35 @@ class ApplyMixin(GlobalSkillsMixin, FnoxSpace[str | None]):
         self._apply(force=force)
 
     def _apply(self, force: bool = False) -> None:
-        # before mise: its permissions merge reads what this renders
-        self._render_claude_permissions(force=force)
+        # before mise: its permissions and hooks merges read what this renders
+        self._render_claude_settings(force=force)
         self._run_mise_dotfiles_apply(force=force)
         self._link_global_skills()
         self._assert_dotfiles_readiness()
 
-    def _render_claude_permissions(self, force: bool) -> None:
+    def _render_claude_settings(self, force: bool) -> None:
         if self.ctx.dry_run:
             return
-        source = (
-            repo.ROOT
-            / "private"
-            / "src"
-            / "merge"
-            / ".claude"
-            / "settings.permissions.json"
-        )
-        try:
-            claude_permissions.render(
-                source,
-                Path.home() / ".claude" / "settings.json",
-                claude_permissions.rendered(),
-                force=force,
+        for key in claude_settings.KEYS:
+            source = (
+                repo.ROOT
+                / "private"
+                / "src"
+                / "merge"
+                / ".claude"
+                / f"settings.{key}.json"
             )
-        except ValueError as e:
-            console.error(f"{e}; fix or remove it, then rerun `bake apply`")
-            raise SystemExit(1) from e
+            try:
+                claude_settings.render(
+                    key,
+                    source,
+                    Path.home() / ".claude" / "settings.json",
+                    claude_settings.rendered(key),
+                    force=force,
+                )
+            except ValueError as e:
+                console.error(f"{e}; fix or remove it, then rerun `bake apply`")
+                raise SystemExit(1) from e
 
     def _run_mise_dotfiles_apply(self, force: bool = False) -> None:
         # Without --force a conflicting regular file makes mise exit non-zero; with it, bake can't answer mise's prompt

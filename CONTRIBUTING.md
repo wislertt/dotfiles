@@ -18,6 +18,13 @@
 - Update tools and dependencies: `bake update`.
 - Every other command: `bake --help`.
 
+## Workflow
+
+- Each machine commits dotfiles work to its Working branch, `working-<machine tag>`, in both repos: `bake -g commit` from any directory, with `--push` to back it up.
+- `bake -g sync-status` shows where both repos stand against origin/main and the next step.
+- `/dotfiles-sync` runs Sync: it squash merges the working branch into local main, private first, runs `bake lint` and the unit tests, pushes main, repoints public at the new private main, lands public the same way and watches both CD runs.
+- A change only CI can check (CI workflows, bootstrap, anything only Linux CI runs) lands through a draft PR instead. Why work lands locally by default: [docs/adr/0005-work-lands-locally-by-default.md](./docs/adr/0005-work-lands-locally-by-default.md).
+
 ## Tickets
 
 Work is tracked as markdown files under `.tracker/`, committed to git. Read `docs/agents/issue-tracker.md` before reading or writing a spec or ticket.

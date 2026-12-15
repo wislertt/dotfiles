@@ -17,7 +17,7 @@ A path written as private's `src/` is in the `private/` submodule, which mirrors
 ## Partly owned files and skills
 
 - `src/merge` and private's `src/merge` are not linked: they hold the owned keys of each Partly owned file, laid out like the target under `~`, with a `merge` entry in `mise.toml` or `mise.private.toml`.
-- Claude Code's `permissions` lists: Apply combines `settings.permissions.json` in private's `src/merge/.claude/` with the rules Claude Code added (ours first) into `$XDG_STATE_HOME/dotfiles/claude/permissions.json` (default `~/.local/state`), read by the Tera merge source `src/merge/.claude/settings.permissions.json.tera` (it merges nothing before the first Apply), because mise's merge replaces a list. `bake apply --force` resets each list to ours, so a rule dropped from the source goes too.
+- Claude Code's `permissions` and `hooks` lists: for each key, Apply combines `settings.<key>.json` in private's `src/merge/.claude/` with the entries Claude Code or another tool (Orca's hooks) added (ours first) into `$XDG_STATE_HOME/dotfiles/claude/<key>.json` (default `~/.local/state`), read by the Tera merge source `src/merge/.claude/settings.<key>.json.tera` (it merges nothing before the first Apply), because mise's merge replaces a list. `bake apply --force` resets each list to ours, so a rule dropped from the source goes too.
 - Own skills (private's `src/skills/<name>`) are never installed: Apply links each into `~/.agents/skills` from the checkout (ADR 0004). A skill's visibility is its own `SKILL.md` header (`disable-model-invocation`): dotfiles declare no levels and write no `skillOverrides`.
 - `bake lint` fails on any `[dotfiles]` entry that would write a secret (`mode = "fnox"`, or a template that calls `secret(`).
 

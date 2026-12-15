@@ -50,6 +50,7 @@ def test_a_fresh_clone_is_up_to_date(
     del github
     shown = _status(git_book, capsys)
     assert shown["next"] == "up-to-date"
+    assert shown["working_branch"] == WORKING
     assert shown["public"]["branch"] == "main"
     assert shown["private"]["branch"] is None
     for name in ("private", "public"):

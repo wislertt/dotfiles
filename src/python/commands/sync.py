@@ -65,7 +65,7 @@ class SyncMixin(GitMixin):
         status = status_core.Status.from_snapshots(snapshots, github)
         now = datetime.now(UTC)
         if json_output:
-            typer.echo(json.dumps(status_core.to_json(status, now), indent=2))
+            typer.echo(json.dumps(status_core.to_json(status, now, branch), indent=2))
         else:
             typer.echo(status_core.table(status, now))
 
