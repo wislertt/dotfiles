@@ -34,10 +34,10 @@ Status: ready-for-agent
 17. As the owner, I want sync-status to print a `next` step from a fixed rule, so that I know what to do without thinking.
 18. As the dotfiles-sync skill, I want `sync-status --json`, so that I decide my next step from one cheap call instead of many git commands.
 19. As the owner, I want to run `/dotfiles-sync` to land this machine's work on main, so that one command replaces the manual chain.
-20. As the owner, I want running `/dotfiles-sync` to count as my permission to squash merge and push main for that run, so that I am not asked for each step.
+20. As the owner, I want running `/dotfiles-sync` to count as my permission to commit what is uncommitted, squash merge and push main for that run, so that I am not asked for each step.
 21. As the owner, I want Sync to rebase the working branch onto origin/main first, so that landing never overwrites another machine's work.
 22. As the owner, I want Sync to stop and hand a rebase conflict to me, so that conflicts are resolved by a person.
-23. As the owner, I want Sync to draft one Conventional Commit message from the whole diff and show it to me before committing, so that main's history and semantic-release's version bump are right.
+23. As the owner, I want Sync to write one Conventional Commit message from the whole diff and commit with it without asking, so that main's history and semantic-release's version bump are right without a stop per repo.
 24. As the owner, I want Sync to squash merge into local main by default, so that most changes land without a PR.
 25. As the owner, I want Sync to run `bake lint` and the unit tests before pushing main, so that a broken change does not reach main.
 26. As the owner, I want Sync to stop with main unpushed when a check fails, so that I can fix it first.
@@ -91,10 +91,10 @@ Status: ready-for-agent
     6. otherwise: up to date.
        An open PR in either repo means waiting for the owner to merge.
 - **Bake commits and reports only.** Merging, PRs, conflicts, squash messages and CD watching are the skill's.
-- **dotfiles-sync:** a Global Own skill in the private companion, linked from the checkout per ADR 0004. It covers what the global `git-fetch` skill does for these two repos. Running it is the owner's permission for that run to squash merge into local main and push main. It never marks a PR ready or merges one.
+- **dotfiles-sync:** a Global Own skill in the private companion, linked from the checkout per ADR 0004. It covers what the global `git-fetch` skill does for these two repos. Running it is the owner's permission for that run to commit everything uncommitted in both repos (through `bake -g commit`), squash merge into local main and push main. It never marks a PR ready or merges one.
 - **Local path, per repo, private first:**
     1. Fetch and rebase the working branch onto origin/main; stop on a conflict.
-    2. Draft one Conventional Commit message from the whole diff and show it to the owner.
+    2. Write one Conventional Commit message from the whole diff and commit with it without asking.
     3. Squash merge into local main.
     4. Run `bake lint` and the unit tests; on failure stop with main unpushed.
     5. Push main.
@@ -130,6 +130,6 @@ Status: ready-for-agent
 
 ## Further Notes
 
-- semantic-release reads main's commit messages, which is why the squash message is drafted from the whole diff and confirmed.
+- semantic-release reads main's commit messages, which is why the squash message is written from the whole diff.
 - The machine tag is already public in the Signing key's title on GitHub, so branch names reveal nothing new.
 - The spec sits in the Factory's tracker layout (`active/`) ahead of the adoption, so phase 1 does not move it.
