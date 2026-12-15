@@ -1,0 +1,13 @@
+# Tidy and Keep lists
+
+`bake tidy` removes every Stray it can with the manager that owns it, without asking (expired GitHub signing keys included, and Rust toolchains other than `stable`, `beta` and `nightly` that no repo under `src/lib/tidy.toml`'s `repos` pins at its root), and names the rest.
+
+- `--check` removes nothing and fails on any Stray (not run in CI).
+- `--caches` also clears Docker images and build cache (volumes only with `--volumes`), the whole uv cache and, on macOS, `mo clean`.
+- Sudo, apps, unknown `~/.local/bin` files, copies of a mise tool, never-expiring signing keys and GitHub SSH keys (git uses HTTPS, so every one is a Stray) are only named.
+- Skills: a broken link in `~/.agents/skills` or `~/.claude/skills`, and an undeclared one in `~/.claude/skills`, is removed; an undeclared folder in `~/.agents/skills` or `~/.claude/skills` and a leftover `~/.apm` are only named (declared means in the bakebook or deployed by the lock).
+- Keep lists: `src/lib/keep.toml`, private's `src/lib/keep.toml` for anything that says who or where, and the role's `keep.<role>.toml` in private's `src/lib/` for what only some machines have.
+
+## What Apply, Setup and Update remove
+
+Apply removes only skill links: a broken one, or one in `~/.claude/skills`, naming an undeclared skill (not on a Keep list), never a folder. Setup does the same through Apply, and also removes a Global skill its previous install deployed and the lock no longer does. Update removes the same, plus old versions and caches it replaced (ADR 0003 and its amendment).

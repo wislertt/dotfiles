@@ -4,7 +4,7 @@ from functools import partial
 from pathlib import Path
 
 import typer
-from bake import Context, console
+from bake import console
 from bakelib import (
     SetupDevStep,
     SetupDevSteps,
@@ -14,20 +14,11 @@ from bakelib import (
 )
 
 from src.python.commands.apply import ApplyMixin
+from src.python.commands.git import GitMixin
 from src.python.commands.global_skills import GlobalSkillsMixin
 from src.python.commands.machine import MachineMixin
 from src.python.commands.macos_settings import MacosSettingsMixin
-from src.python.core import brewfiles, repo, signing
-
-
-def _git(ctx: Context, path: Path, *args: str) -> str:
-    return ctx.run(
-        ["git", "-C", str(path), *args],
-        capture_output=True,
-        stream=False,
-        echo=False,
-        check=False,
-    ).stdout.strip()
+from src.python.core import brewfiles, repo, signing, sync
 
 
 def _brew_env() -> dict[str, str]:
@@ -43,7 +34,12 @@ def _brew_env() -> dict[str, str]:
 
 
 class SetupUpdateMixin(
-    ApplyMixin, MacosSettingsMixin, GlobalSkillsMixin, MachineMixin, SubmodulesSpace
+    ApplyMixin,
+    MacosSettingsMixin,
+    GlobalSkillsMixin,
+    MachineMixin,
+    GitMixin,
+    SubmodulesSpace,
 ):
     def _brew_bundle(self, verb: str) -> None:
         if self.ctx.platform != "macos":
@@ -72,21 +68,37 @@ class SetupUpdateMixin(
         if self.ctx.platform == "macos" and shutil.which("brew"):
             self.ctx.run(["brew", "cleanup"])
 
-    def _private_work_in_progress(self) -> str | None:
-        private = repo.ROOT / "private"
-        if not (private / ".git").exists():
+    def _private_on_working_branch(self) -> str | None:
+        private = repo.private_checkout()
+        if private is None:
             return None
-        if _git(self.ctx, private, "status", "--porcelain"):
+        branch = self._branch(private)
+        # only a working branch is worth reading the machine tag for
+        if branch is None or not branch.startswith(sync.WORKING_PREFIX):
+            return None
+        tag = signing.read_machine_tag(self.ctx)
+        return branch if tag and branch == sync.working_branch(tag) else None
+
+    def _private_work_in_progress(self) -> str | None:
+        private = repo.private_checkout()
+        if private is None:
+            return None
+        if self._git(private, "status", "--porcelain").strip():
             return "uncommitted changes"
-        branch = _git(self.ctx, private, "symbolic-ref", "--quiet", "--short", "HEAD")
+        branch = self._branch(private)
         if branch and branch != "main":
             return f"branch {branch} checked out"
-        ahead = _git(self.ctx, private, "rev-list", "--count", "origin/main..HEAD")
+        ahead = self._git(private, "rev-list", "--count", "origin/main..HEAD").strip()
         if ahead not in ("", "0"):
             return f"{ahead} commits not on origin/main"
         return None
 
     def _sync_submodules(self, frozen: bool = False) -> None:
+        if branch := self._private_on_working_branch():
+            console.info(
+                f"Skipping submodule sync, private/ is on {branch}; run /dotfiles-sync to land it"
+            )
+            return
         # a sync detaches private at the pinned commit, which strands work in progress there
         if reason := self._private_work_in_progress():
             console.warning(f"Skipping submodule sync, private/ has {reason}")

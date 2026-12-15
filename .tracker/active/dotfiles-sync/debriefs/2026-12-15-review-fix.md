@@ -1,0 +1,5 @@
+- **Automated checks**: the pre-commit `lint` hook checks the whole working tree, so splitting a mixed working tree into smaller commits meant saving the tree aside (a tar outside the repo), restoring HEAD for the files outside the commit, committing, then restoring the tree.
+- **Automated checks**: a moved test import fails the first commit on ruff's import sort (`ruff-check --fix` rewrites it); re-staging and committing again passed.
+- **Tool economy**: the sync tests run in about 30 seconds (`uv run pytest tests/unit -q -k sync`), most of it the real-git fixture in `tests/unit/commands/sync_repos.py`.
+- **Coding standards**: `src/python/commands/git.py` (`GitMixin`: `_git`, `_branch`) and `repo.private_checkout()` in `src/python/core/repo.py` are now the one place a command runs git or finds the private checkout.
+- **Read**: `.tracker/active/dotfiles-sync/spec.md`, `.tracker/active/dotfiles-sync/issues/03-bake-commit.md`, `.tracker/active/dotfiles-sync/issues/04-bake-sync-status.md`, `AGENTS.md`, `CODING_STANDARDS.md`, `docs/reference/layout.md`, `docs/agents/domain.md`, `docs/agents/debrief.md`, `GLOSSARY.md`

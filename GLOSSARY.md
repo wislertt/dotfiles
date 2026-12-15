@@ -64,6 +64,14 @@ _Avoid_: profile, host
 A short name the owner gives a machine (lowercase letters, digits and `-`, such as `work-mac`), kept in the private machine list. Setup asks for it on a machine the list does not have and adds it there; anything else that needs it fails and says to run Setup. It is public as part of the Signing key's title on GitHub. CI, which has no private list, sets it with `DOTFILES_MACHINE_NAME`.
 _Avoid_: hostname
 
+**Machine tag**:
+The first six hex characters of a SHA-256 hash of the machine's hardware UUID (Linux: `/etc/machine-id`), so the ID itself never leaves the machine. It names the machine in public: the Signing key's title and the Working branch. Unlike the Machine name, nobody chooses it and it needs no machine list.
+_Avoid_: machine ID (the unhashed ID it comes from), machine name
+
+**Working branch**:
+`working-<machine tag>`, the one long-lived branch a machine commits dotfiles work to with `bake -g commit`, named the same in the public repo and its private companion. One per machine, so two machines never push to the same branch.
+_Avoid_: feature branch, `working` (the single branch every machine shared before)
+
 **Disposable**:
 State a machine regenerates and nothing versions, so it is never backed up or edited by hand.
 _Avoid_: Temp, cache (a cache is one kind of disposable)

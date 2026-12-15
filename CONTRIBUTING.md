@@ -1,7 +1,31 @@
+<!-- managed by bakefile; run `bake mc view <path>` to see what you may edit -->
+
 # Contributing
 
-- Standards: [AGENTS.md](./AGENTS.md) holds this repo's conventions (four homes, secrets, bake verbs, four times, layout).
-- Vocabulary: [GLOSSARY.md](./GLOSSARY.md). Decisions and their reasons: [docs/adr/](./docs/adr/).
-- A new bake command is a new mixin in `src/python/commands/`; its pure logic goes in `src/python/core/`, and the mixin is added to the bakebook in `src/python/bakefile.py`. See "Layout and commands" in [AGENTS.md](./AGENTS.md).
-- Run `bake lint` before committing. `bake test` runs the unit tests and `bake test-integration` runs the slow ones in a throwaway `HOME`.
-- Never put a secret value in a file: see "Secrets" in [AGENTS.md](./AGENTS.md).
+## Read first
+
+- Read `CODING_STANDARDS.md` before writing code or reviewing a diff.
+- Read `docs/agents/steering.md` before editing a Steering file or reviewing a diff to one.
+- Read `GLOSSARY-MAP.md` and the glossaries it lists before naming something new.
+- Read `docs/adr/` before changing a decision already made.
+
+## Setup and checks
+
+- Install the `bake` CLI once, globally: `uv tool install "bakefile[locked]"` or `mise use -g 'pipx:bakefile[extras=locked]'`.
+- Set up the repo: `bake setup-dev`.
+- Quick automated checks (before you commit): `bake lint`.
+- Automated checks (before you open a pull request): `bake lint --all-tiers`, then `bake test`.
+- Update tools and dependencies: `bake update`.
+- Every other command: `bake --help`.
+
+## Tickets
+
+Work is tracked as markdown files under `.tracker/`, committed to git. Read `docs/agents/issue-tracker.md` before reading or writing a spec or ticket.
+
+## More to read
+
+- Conventions (Four homes, secrets, bake verbs, conduct): [AGENTS.md](./AGENTS.md). Vocabulary: [GLOSSARY.md](./GLOSSARY.md). Decisions and their reasons: [docs/adr/](./docs/adr/).
+- Layout, link targets and where a new bake command goes: [docs/reference/layout.md](./docs/reference/layout.md).
+- What Apply, Setup, Update and Use do, and the fresh-machine steps: [docs/reference/four-times.md](./docs/reference/four-times.md).
+- What Tidy removes and the Keep lists: [docs/reference/tidy.md](./docs/reference/tidy.md).
+- `bake test` runs the unit tests and `bake test-integration` runs the slow ones in a throwaway `HOME`.

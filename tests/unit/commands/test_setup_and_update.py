@@ -1,10 +1,12 @@
 from pathlib import Path
 
 import pytest
+from bake.ui.look import MARKS
 from bake.utils.settings import PlatformType
 
 from src.python import bakefile
 from src.python.commands import setup_update
+from src.python.core import signing
 from tests.unit.conftest import FakeCtx, run_steps
 
 
@@ -193,6 +195,47 @@ def test_sync_skips_private_work_in_progress(
     fake_ctx.stdout[_private_git(private_checkout, *args)] = stdout
     bakebook._sync_submodules(frozen=True)
     assert not _synced(fake_ctx)
+
+
+@pytest.mark.parametrize("dirty", [False, True], ids=["clean", "uncommitted"])
+def test_sync_skips_quietly_when_private_is_on_this_machines_working_branch(
+    bakebook: bakefile.MyBakebook,
+    fake_ctx: FakeCtx,
+    private_checkout: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    dirty: bool,
+) -> None:
+    monkeypatch.setattr(signing, "read_machine_tag", lambda _ctx: "a1b2c3")
+    fake_ctx.stdout[
+        _private_git(private_checkout, "symbolic-ref", "--quiet", "--short", "HEAD")
+    ] = "working-a1b2c3\n"
+    if dirty:
+        fake_ctx.stdout[_private_git(private_checkout, "status", "--porcelain")] = (
+            " M AGENTS.md\n"
+        )
+    bakebook._sync_submodules(frozen=True)
+    assert not _synced(fake_ctx)
+    out = capsys.readouterr()
+    assert "/dotfiles-sync" in out.out + out.err
+    assert MARKS.warn not in out.out + out.err
+
+
+def test_another_machines_working_branch_still_warns(
+    bakebook: bakefile.MyBakebook,
+    fake_ctx: FakeCtx,
+    private_checkout: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(signing, "read_machine_tag", lambda _ctx: "a1b2c3")
+    fake_ctx.stdout[
+        _private_git(private_checkout, "symbolic-ref", "--quiet", "--short", "HEAD")
+    ] = "working-ffffff\n"
+    bakebook._sync_submodules(frozen=True)
+    assert not _synced(fake_ctx)
+    out = capsys.readouterr()
+    assert "branch working-ffffff checked out" in out.out + out.err
 
 
 IOREG = '    "IOPlatformSerialNumber" = "SERIAL0001"\n'

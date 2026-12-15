@@ -1,7 +1,9 @@
 from typing import TYPE_CHECKING
 
 from bakelib import (
+    BaseFactory,
     FnoxSpace,
+    LocalMarkdownTrackerFactory,
     PreCommitSpace,
     PythonSpace,
     RenovateSpace,
@@ -17,6 +19,7 @@ from src.python.commands.private_skills import private_or_public_skills_mixin
 from src.python.commands.public_skills import PublicSkillsMixin
 from src.python.commands.secrets import SecretsMixin
 from src.python.commands.setup_update import SetupUpdateMixin
+from src.python.commands.sync import SyncMixin
 from src.python.commands.tidy import TidyMixin
 from src.python.core import repo
 
@@ -34,6 +37,7 @@ class MyBakebook(
     LintMixin,
     MacosSettingsMixin,
     TidyMixin,
+    SyncMixin,
     MachineMixin,
     ManagedContentMixin,
     RenovateSpace,
@@ -41,6 +45,8 @@ class MyBakebook(
     FnoxSpace[str | None],
     SubmodulesSpace,
     PythonSpace,
+    LocalMarkdownTrackerFactory,
+    BaseFactory,
 ):
     bake_manage_content = True
 
