@@ -1,8 +1,10 @@
+import os
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from pathlib import Path
 
 import pytest
+from bake.ui.run import run as bake_run
 
 from src.python import bakefile
 from tests.unit.conftest import FakeCtx
@@ -66,3 +68,54 @@ def test_failed_apply_names_the_files_mise_refused(
     )
     with failed_with(r"\.config/gh/config\.yml"):
         bakebook._run_mise_dotfiles_apply()
+
+
+def test_apply_that_mise_skipped_exits_nonzero(
+    bakebook: bakefile.MyBakebook,
+    fake_ctx: FakeCtx,
+    fake_repo: Path,
+    failed_with: Callable[[str], AbstractContextManager[None]],
+) -> None:
+    del fake_repo
+    fake_ctx.stderr["mise dotfiles apply"] = (
+        "files: apply ~/.config, ~? [y/N]\nmise files: skipped\n"
+    )
+    with failed_with("Apply incomplete"):
+        bakebook._run_mise_dotfiles_apply()
+
+
+def test_successful_apply_shows_what_mise_did(
+    bakebook: bakefile.MyBakebook,
+    fake_ctx: FakeCtx,
+    fake_repo: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    del fake_repo
+    fake_ctx.stderr["mise dotfiles apply"] = "mise files: applied ~/.config, ~\n"
+    bakebook._run_mise_dotfiles_apply()
+    assert "mise files: applied ~/.config, ~" in capsys.readouterr().out
+
+
+def test_mise_gets_no_terminal_to_ask_on_through_the_real_bake_runner(
+    bakebook: bakefile.MyBakebook,
+    fake_ctx: FakeCtx,
+    fake_repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # stands in for mise: on a terminal it asks, gets no answer and links nothing
+    stand_in = fake_repo / "stand-in" / "mise"
+    stand_in.parent.mkdir()
+    stand_in.write_text(
+        "#!/bin/sh\n"
+        'if [ -t 1 ] || [ -t 2 ]; then echo "mise files: skipped" >&2; exit 0; fi\n'
+        'touch "$APPLIED"\n'
+    )
+    stand_in.chmod(0o755)
+    applied = fake_repo / "applied"
+    monkeypatch.setenv("PATH", f"{stand_in.parent}:{os.environ['PATH']}")
+    monkeypatch.setenv("APPLIED", str(applied))
+    monkeypatch.setattr(fake_ctx, "run", bake_run)
+
+    bakebook._run_mise_dotfiles_apply()
+
+    assert applied.exists()

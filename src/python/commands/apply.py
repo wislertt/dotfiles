@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 from typing import Annotated
 from unittest.mock import patch
@@ -63,12 +64,14 @@ class ApplyMixin(GlobalSkillsMixin, FnoxSpace[str | None]):
         cmd = ["mise", "dotfiles", "apply", *(["--force", "--yes"] if force else [])]
         if (repo.ROOT / "private" / "src").is_dir():
             cmd[1:1] = ["-E", "private"]
-        # captured because bake's nested runner hides mise's output, which names the files it refused
-        result = self.ctx.run(cmd, check=False, capture_output=True)
+        # captured through pipes: on the terminal bake captures with by default, mise asks to confirm and links nothing
+        result = self.ctx.run(
+            cmd, check=False, capture_output=True, stream=False, color=False
+        )
+        output = "\n".join(
+            part for part in (result.stdout.strip(), result.stderr.strip()) if part
+        )
         if result.returncode != 0:
-            output = "\n".join(
-                part for part in (result.stdout.strip(), result.stderr.strip()) if part
-            )
             if output:
                 console.error(output)
             console.error(
@@ -76,6 +79,15 @@ class ApplyMixin(GlobalSkillsMixin, FnoxSpace[str | None]):
                 "`bake apply`. To overwrite on purpose, run `bake apply --force`."
             )
             raise SystemExit(1)
+        if re.search(r"^mise \w+: skipped$", output, re.MULTILINE):
+            console.error(output)
+            console.error(
+                "Apply incomplete: mise asked to confirm, got no answer and skipped the "
+                "steps named above."
+            )
+            raise SystemExit(1)
+        if output:
+            console.echo(output, markup=False, highlight=False)
 
     def _assert_dotfiles_readiness(self) -> None:
         # Read-only: reports names only, never values, and writes nothing
