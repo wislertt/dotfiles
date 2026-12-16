@@ -7,15 +7,15 @@ A machine's shared shell, tool and script configuration, kept as a public repo w
 ### Times
 
 **Apply**:
-Run with `bake apply`. The ritual that links the repo's files into place and then Asserts that Use will succeed. Cheap and safe to repeat.
+Run with `bake apply`. The ritual that links the repo's files into place, enforces the macOS settings scripts, and then Asserts that Use will succeed. Cheap and safe to repeat.
 _Avoid_: Install, deploy
 
 **Setup**:
-Run with `bake setup-dev`. The ritual that prepares a machine: installs what is missing (tools, macOS apps), applies macOS settings that changed, sets up secrets access, and ends with an Apply. Never upgrades anything already installed. Needed once per machine, which on a fresh machine includes getting the tool manager in place, and again when a new tool needs to take effect.
+Run with `bake setup-dev`. The ritual that prepares a machine: installs what is missing (tools, macOS apps), sets up secrets access, and ends with an Apply. Never upgrades anything already installed. Needed once per machine, which on a fresh machine includes getting the tool manager in place, and again when a new tool needs to take effect.
 _Avoid_: Install, provision, init, bootstrap
 
 **Update**:
-Run with `bake update`, on demand. The ritual that upgrades what is already installed (tools, macOS apps) and applies macOS settings that changed. Setup installs, Update upgrades, and Apply does neither. Apply never removes; Setup removes only a Global skill its previous install deployed and the lock no longer does; Update removes only old versions and caches it replaced.
+Run with `bake update`, on demand. The ritual that upgrades what is already installed (tools, macOS apps). Setup installs, Update upgrades, and Apply does neither. Apply never removes; Setup removes only a Global skill its previous install deployed and the lock no longer does; Update removes only old versions and caches it replaced.
 _Avoid_: Upgrade, refresh (Refresh is for secrets)
 
 **Tidy**:

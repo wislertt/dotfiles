@@ -17,7 +17,6 @@ from src.python.commands.apply import ApplyMixin
 from src.python.commands.git import GitMixin
 from src.python.commands.global_skills import GlobalSkillsMixin
 from src.python.commands.machine import MachineMixin
-from src.python.commands.macos_settings import MacosSettingsMixin
 from src.python.core import brewfiles, repo, signing, sync
 
 
@@ -35,7 +34,6 @@ def _brew_env() -> dict[str, str]:
 
 class SetupUpdateMixin(
     ApplyMixin,
-    MacosSettingsMixin,
     GlobalSkillsMixin,
     MachineMixin,
     GitMixin,
@@ -132,7 +130,6 @@ class SetupUpdateMixin(
                 "brew-bundle": platform(
                     lambda: self._brew_bundle("install"), machine_lock="brew"
                 ),
-                "macos-settings": platform(self._macos_settings),
                 # after mise tools so apm exists, before Apply so its links have targets
                 "global-skills": project(self._install_global_skills),
                 # before the key, so the assert runs once the age key and token exist
@@ -156,9 +153,6 @@ class SetupUpdateMixin(
                     tier="platform",
                     at="platform",
                     machine_lock="brew",
-                ),
-                "macos-settings": UpdateStep(
-                    self._macos_settings, tier="platform", at="platform"
                 ),
                 # bake runs it without a terminal
                 "mise-prune": tools(lambda: self.ctx.run(["mise", "prune", "--yes"])),

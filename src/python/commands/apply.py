@@ -9,11 +9,12 @@ from bakelib.refreshable_cache.fnox import run_fnox, seed_secret_in_env
 from bakelib.spaces.misc import fnox as fnox_space
 
 from src.python.commands.global_skills import GlobalSkillsMixin
+from src.python.commands.macos_settings import MacosSettingsMixin
 from src.python.commands.secrets import SECRET_KEYS
 from src.python.core import claude_settings, repo
 
 
-class ApplyMixin(GlobalSkillsMixin, FnoxSpace[str | None]):
+class ApplyMixin(MacosSettingsMixin, GlobalSkillsMixin, FnoxSpace[str | None]):
     @command()
     def apply(
         self,
@@ -24,7 +25,7 @@ class ApplyMixin(GlobalSkillsMixin, FnoxSpace[str | None]):
             ),
         ] = False,
     ) -> None:
-        """Link dotfiles into ~ with mise (never overwrites a regular file unless --force), then assert use-time needs"""
+        """Link dotfiles into ~ with mise (never overwrites a regular file unless --force), enforce the macOS settings scripts, then assert use-time needs"""
         self._apply(force=force)
 
     def _apply(self, force: bool = False) -> None:
@@ -32,6 +33,8 @@ class ApplyMixin(GlobalSkillsMixin, FnoxSpace[str | None]):
         self._render_claude_settings(force=force)
         self._run_mise_dotfiles_apply(force=force)
         self._link_global_skills()
+        # settings are enforced, not run once: a value the app or the user reverted is repaired here
+        self._macos_settings()
         self._assert_dotfiles_readiness()
 
     def _render_claude_settings(self, force: bool) -> None:
