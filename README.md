@@ -14,7 +14,7 @@ Each thing lives in exactly one home.
 ## Four times
 
 - **Apply** (`bake apply`): links the dotfiles, then asserts.
-- **Setup** (`bake setup-dev`): installs what is missing (mise tools, and on macOS the Brewfile apps), never upgrades mise tools, ends with Apply.
+- **Setup** (`bake setup-dev`): installs what is missing (mise tools, and on macOS the Brewfile apps), never upgrades mise tools, ends with Apply and the Signing key.
 - **Update** (`bake update`): upgrades tools and, on macOS, Brewfile apps, then prunes the old versions and caches it replaced, on demand.
 - **Use**: not a command. Whenever a linked script or shell start runs.
 
@@ -22,10 +22,13 @@ Terms are in [GLOSSARY.md](GLOSSARY.md), decisions in [docs/adr/](docs/adr/).
 
 ## New machine
 
-1. Install [mise](https://mise.jdx.dev).
-2. `mise install` (brings `bake`).
-3. `bake setup-fnox`: creates the age key, asks for the Bitwarden token and stores it age-encrypted.
-4. `bake setup-dev`: installs tools and, on macOS, the apps in `src/lib/Brewfile`, reports whether the Bitwarden token is stored, then runs `bake apply` as its last step.
+1. Install [mise](https://mise.jdx.dev). Until the first Apply links the shell config, put its shims on the path: `export PATH="$HOME/.local/share/mise/shims:$PATH"`.
+2. Log in to GitHub (`mise x gh -- gh auth login`, which runs gh without installing it) and clone the repo; the `private/` submodule needs the login:
+   `git -c credential.helper='!mise x gh -- gh auth git-credential' clone --recurse-submodules https://github.com/wislertt/dotfiles.git`
+3. `gh auth login` writes `~/.config/gh/config.yml`, a file Apply links and never overwrites; move it aside: `mv ~/.config/gh/config.yml ~/.config/gh/config.yml.bak`.
+4. `mise install` (brings `bake`).
+5. `bake setup-fnox`: creates the age key, asks for the Bitwarden token and stores it age-encrypted.
+6. `bake setup-dev`: installs tools and, on macOS, the apps in `src/lib/Brewfile`, reports whether the Bitwarden token is stored, then links the dotfiles (`bake apply`), installs the global tools the links declare, and sets up the Signing key.
 
 The same commands run in CI as the Fresh-machine job (workflow `test-e2e-fresh-machine`) on macOS and Linux, with throwaway secret values and without the private companion.
 

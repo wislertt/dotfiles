@@ -137,6 +137,8 @@ class SetupUpdateMixin(
                 "global-skills": project(self._install_global_skills),
                 # before the key, so the assert runs once the age key and token exist
                 "apply": project(self._apply),
+                # after Apply, which links the global tool config the first mise install could not see; the key below needs gpg
+                "global-tools": project(lambda: self.ctx.run(["mise", "install"])),
                 "signing-key": project(
                     lambda: self._sync_signing_key(create=True), interactive=True
                 ),

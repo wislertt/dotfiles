@@ -391,3 +391,21 @@ def test_setup_removes_nothing(
     _run(bakebook, fake_ctx, "setup-dev", "tools")
     assert fake_ctx.commands
     assert _removals(fake_ctx) == []
+
+
+def test_setup_installs_global_tools_between_apply_and_the_signing_key(
+    bakebook: bakefile.MyBakebook,
+) -> None:
+    # Apply links the global tool config, whose tools (gpg for the signing key) the first install could not see
+    steps = bakebook._get_setup_dev_steps()
+    names = [name for batch in steps.run_order() for name in batch]
+    assert (
+        names.index("apply") < names.index("global-tools") < names.index("signing-key")
+    )
+
+
+def test_the_global_tools_step_reruns_mise_install(
+    bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx
+) -> None:
+    run_steps(bakebook._get_setup_dev_steps(), "global-tools")
+    assert fake_ctx.commands == [["mise", "install"]]

@@ -27,6 +27,7 @@ class FakeCtx:
         self.stdout = (
             stdout or {}
         )  # canned output, keyed by the command joined with spaces
+        self.stderr: dict[str, str] = {}  # canned stderr, keyed the same way
         self.failing: set[str] = set()  # commands (joined with spaces) that exit 1
         self.dry_run = False
         self.platform: PlatformType = "macos"
@@ -45,7 +46,9 @@ class FakeCtx:
         if kwargs.get("check", True) and returncode:
             raise typer.Exit(returncode)  # like bake, raising on failure by default
         return SimpleNamespace(
-            returncode=returncode, stdout=self.stdout.get(key, ""), stderr=""
+            returncode=returncode,
+            stdout=self.stdout.get(key, ""),
+            stderr=self.stderr.get(key, ""),
         )
 
     def step(self, name: str, **kwargs: Any) -> AbstractContextManager[None]:

@@ -1,3 +1,5 @@
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 from pathlib import Path
 
 import pytest
@@ -47,3 +49,20 @@ def test_failed_mise_apply_exits_nonzero(
     with pytest.raises(SystemExit) as exc:
         bakebook._run_mise_dotfiles_apply()
     assert exc.value.code == 1
+
+
+def test_failed_apply_names_the_files_mise_refused(
+    bakebook: bakefile.MyBakebook,
+    fake_ctx: FakeCtx,
+    fake_repo: Path,
+    failed_with: Callable[[str], AbstractContextManager[None]],
+) -> None:
+    (fake_repo / "private" / "src").mkdir(parents=True)
+    cmd = "mise -E private dotfiles apply"
+    fake_ctx.failing.add(cmd)
+    fake_ctx.stderr[cmd] = (
+        "files: refusing to overwrite existing files (use --force): "
+        "~/.config/gh/config.yml\n"
+    )
+    with failed_with(r"\.config/gh/config\.yml"):
+        bakebook._run_mise_dotfiles_apply()

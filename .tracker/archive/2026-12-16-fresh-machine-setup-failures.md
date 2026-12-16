@@ -1,0 +1,6 @@
+- **Stale steering**: README.md's New machine steps omitted the clone and the `gh auth login` the private submodule forces, and called `bake apply` setup-dev's last step while the Signing key follows it; README.md now names the login, the clone, the `~/.config/gh/config.yml` move-aside and the real step order.
+- **Stale steering**: docs/reference/four-times.md now captures the second `mise install` after Apply in its Setup bullet and the login/clone path in its fresh-machine line.
+- **Information access**: bake's nested runner hid mise's stderr, so a refused Apply never named the blocking file; src/python/commands/apply.py now captures mise's output and prints it on failure, pinned by test_failed_apply_names_the_files_mise_refused.
+- **Automated checks**: `conda:gnupg` is declared in the global mise config that only Apply links, so the pre-Apply `mise install` left Setup's signing-key without gpg on a fresh machine; the new global-tools step in src/python/commands/setup_update.py installs after Apply, and tests/unit/commands/test_setup_and_update.py pins it between apply and signing-key.
+
+- **Read**: CONTRIBUTING.md, CODING_STANDARDS.md, GLOSSARY-MAP.md, GLOSSARY.md, docs/agents/domain.md, docs/agents/issue-tracker.md, docs/agents/debrief.md, docs/reference/four-times.md

@@ -63,11 +63,17 @@ class ApplyMixin(GlobalSkillsMixin, FnoxSpace[str | None]):
         cmd = ["mise", "dotfiles", "apply", *(["--force", "--yes"] if force else [])]
         if (repo.ROOT / "private" / "src").is_dir():
             cmd[1:1] = ["-E", "private"]
-        if self.ctx.run(cmd, check=False).returncode != 0:
+        # captured because bake's nested runner hides mise's output, which names the files it refused
+        result = self.ctx.run(cmd, check=False, capture_output=True)
+        if result.returncode != 0:
+            output = "\n".join(
+                part for part in (result.stdout.strip(), result.stderr.strip()) if part
+            )
+            if output:
+                console.error(output)
             console.error(
-                "Apply failed. If the output above names files that already exist and are not managed, "
-                "move or delete each one, then rerun `bake apply`. "
-                "To overwrite on purpose, run `bake apply --force`."
+                "Apply failed. Move or delete each unmanaged file named above, then rerun "
+                "`bake apply`. To overwrite on purpose, run `bake apply --force`."
             )
             raise SystemExit(1)
 
