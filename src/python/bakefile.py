@@ -11,6 +11,7 @@ from bakelib import (
 )
 
 from src.python.commands.apply import ApplyMixin
+from src.python.commands.bws import BwsMixin
 from src.python.commands.lint import LintMixin
 from src.python.commands.machine import MachineMixin
 from src.python.commands.macos_settings import MacosSettingsMixin
@@ -38,6 +39,7 @@ class MyBakebook(
     MacosSettingsMixin,
     TidyMixin,
     SyncMixin,
+    BwsMixin,
     MachineMixin,
     ManagedContentMixin,
     RenovateSpace,
