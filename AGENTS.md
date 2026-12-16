@@ -14,7 +14,6 @@ Public dotfiles, linked with mise and driven by `bake`; the `private/` submodule
 
 - Read `CODING_STANDARDS.md` before writing code or reviewing a diff.
 - Read `docs/agents/steering.md` before editing a Steering file.
-
 - Read `docs/reference/layout.md` before adding a file, a link target, a zsh module, a tool or a bake command.
 - Read `docs/reference/four-times.md` before changing what Apply, Setup or Update do.
 - Read `docs/reference/tidy.md` before changing Tidy, a Keep list, or what Apply, Setup or Update remove.
@@ -51,5 +50,5 @@ Public dotfiles, linked with mise and driven by `bake`; the `private/` submodule
 - **Issue tracker**: markdown files in `.tracker/` (committed), not `.scratch/`. Read `docs/agents/issue-tracker.md` before reading or writing a spec or ticket.
 - **Triage labels**: canonical names, unchanged. Read `docs/agents/triage-labels.md` before labelling a ticket.
 - **Domain docs**: multi-context. Read `docs/agents/domain.md` before naming a new class, command, option or step, or exploring code.
-- **Debrief**: write one after every Implement, Automated review and review-fix run, and every follow-up session that changes code on a spec's branch, before opening a PR or resolving a ticket. Read `docs/agents/debrief.md` before writing it.
+- **Debrief**: every session that changes the repo writes one before it reports its work done, unless it has no fact to report. Read `docs/agents/debrief.md` before writing it.
 - **Retro**: read "Running a retro" in `docs/agents/steering.md` before a retro; it replaces a skill's own retro steps.

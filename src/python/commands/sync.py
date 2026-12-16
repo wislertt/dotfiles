@@ -1,5 +1,4 @@
 import json
-import shutil
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
@@ -11,7 +10,6 @@ from src.python.commands.git import GitMixin
 from src.python.core import repo, signing
 from src.python.core import sync_commit as plan
 from src.python.core import sync_status as status_core
-from src.python.core.signing import GH_TOKEN_VARS
 from src.python.core.sync import Repo, RepoSnapshot, read_snapshot, working_branch
 
 
@@ -72,8 +70,6 @@ class SyncMixin(GitMixin):
 
     def _github(self, path: Path, branch: str | None) -> status_core.GitHubFacts:
         """The PR from the working branch and the latest CD run on main, from gh."""
-        if shutil.which("gh") is None:
-            return status_core.GitHubFacts(known=False)
         runs = self._gh(
             path,
             "run",
@@ -109,19 +105,6 @@ class SyncMixin(GitMixin):
         return status_core.GitHubFacts(
             pr=status_core.parse_pull_request(prs), cd=status_core.parse_cd_run(runs)
         )
-
-    def _gh(self, path: Path, *args: str) -> str | None:
-        # the stored gh login, like the Signing key's upload; bake's pty would colour the JSON
-        done = self.ctx.run(
-            ["gh", *args],
-            cwd=path,
-            env={**dict.fromkeys(GH_TOKEN_VARS), "NO_COLOR": "1"},
-            capture_output=True,
-            stream=False,
-            echo=False,
-            check=False,
-        )
-        return None if done.returncode else done.stdout
 
     def _repos(self) -> list[tuple[Repo, Path]]:
         """The checked-out repos in Repo order."""

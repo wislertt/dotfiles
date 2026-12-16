@@ -87,7 +87,7 @@ _Avoid_: GPG key (ambiguous with keys added by hand), rotation (renewal keeps th
 ### Skills
 
 **Own skill**:
-A skill written by the owner of these dotfiles. Every Own skill is private: it lives in the private companion repo's `src/skills/<name>`. As a Global skill it is declared by name, never installed: Apply links it from the private checkout, so an edit takes effect at once and the submodule commit pins it. Another repo that declares it as a Repo skill installs it from the companion like an Upstream skill.
+A skill the owner of these dotfiles wrote, or started from someone else's and now edits by hand; nothing tracks the original. Every Own skill is private: it lives in the private companion repo's `src/skills/<name>`. As a Global skill it is declared by name, never installed: Apply links it from the private checkout, so an edit takes effect at once and the submodule commit pins it. Another repo that declares it as a Repo skill installs it from the companion like an Upstream skill.
 _Avoid_: Custom skill, local skill
 
 **Upstream skill**:

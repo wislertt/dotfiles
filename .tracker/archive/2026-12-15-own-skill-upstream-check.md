@@ -1,0 +1,4 @@
+- **Stale steering**: `docs/reference/four-times.md` left the Global skills update out of what `bake update` does; it now lists that and the upstream check on copied Own skills.
+- **Stale steering**: `GLOSSARY.md` defined an Own skill as written by the owner, while `ea` is a copy of someone else's; the entry now covers copies.
+- **Tool economy**: `bake update` prints the whole `apm.lock.yaml` diff when Global skills move, over 20,000 lines on 2026-12-15, which buries the lines after it.
+- **Read**: `CODING_STANDARDS.md`, `CONTRIBUTING.md`, `GLOSSARY.md`, `docs/agents/debrief.md`, `docs/reference/four-times.md`
