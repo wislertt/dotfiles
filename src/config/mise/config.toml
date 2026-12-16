@@ -1,5 +1,7 @@
 # Global tools: add one only when a linked script or the shell needs it from any directory
 [tools]
+# The official binary, which needs no Node, rather than the npm package
+bitwarden = "latest"
 claude-code = "latest"
 "conda:gnupg" = "latest"
 gh = "latest"

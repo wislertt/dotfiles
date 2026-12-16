@@ -1,0 +1,2 @@
+- **Navigation**: `src/config/mise/config.toml` is already linked to `~/.config/mise/config.toml`, so a tool added there works after `mise install <name>`, with no `bake apply`.
+- **Read**: `CODING_STANDARDS.md`, `docs/agents/debrief.md`, `docs/reference/layout.md`
