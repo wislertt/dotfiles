@@ -48,7 +48,7 @@ The repo root is also linked to `~/.config/bake`, which makes this the global ba
 
 ## Conflicts
 
-`bake apply` never overwrites a regular file. If one already exists at a target, Apply names it, leaves it untouched and exits non-zero: move or delete it, then rerun. Forcing (`mise dotfiles apply --force`) is a manual choice made outside `bake`. Apply does replace a symlink that points elsewhere; only the link changes.
+`bake apply` never overwrites a regular file. If one already exists at a target, Apply names it, leaves it untouched and exits non-zero: move or delete it, then rerun. `bake apply --force` overwrites every conflicting file, not only that one, and, with the private companion, resets the Claude Code permission and hook lists we declare, dropping entries added to them by Claude Code or another tool. Apply does replace a symlink that points elsewhere; only the link changes.
 
 ## Private companion
 
