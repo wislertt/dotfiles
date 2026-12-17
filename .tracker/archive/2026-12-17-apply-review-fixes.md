@@ -1,5 +1,8 @@
-- **Automated checks**: the macOS Fresh-machine job hung 40 minutes in `bake check-setup-dev`, because `src/config/git/config` sets `helper = manager` and Git Credential Manager waited for input; `.github/workflows/test-e2e-fresh-machine.yml` now sets `GCM_INTERACTIVE: never`.
-- **Automated checks**: with `stream=False` and `check=False`, `ctx.run` prints a failed command's output itself outside a step, but a step's live window hides it, so `src/python/commands/apply.py` turns the runner's echo off and prints the output.
+- **Automated checks**: the macOS Fresh-machine job hung 40 minutes in `bake check-setup-dev`, because `src/config/git/config` sets `helper = manager` and Git Credential Manager waited for input.
+- **Automated checks**: `.github/workflows/test-e2e-fresh-machine.yml` now sets `GCM_INTERACTIVE: never`, so Git Credential Manager fails instead of waiting.
+- **Automated checks**: with `stream=False` and `check=False`, `ctx.run` prints a failed command's output itself when it runs outside a step.
+- **Automated checks**: a step's live window hides the output `ctx.run` prints for a failed command.
+- **Automated checks**: `src/python/commands/apply.py` turns the runner's echo off and prints mise's output itself, so a failure shows once, in a step or outside one.
 - **Automated checks**: `tests/integration/test_fresh_machine.py` now runs `_run_mise_dotfiles_apply` with the real bake runner and the real mise, so `bake test-integration` fails if mise asks to confirm.
 - **Navigation**: `git submodule update --init` fails in a new worktree when the pinned private commit is not pushed; fetching that commit from the main checkout's `private/` by path fills it in.
 - **Read**: `AGENTS.md`, `CONTRIBUTING.md`, `CODING_STANDARDS.md`, `docs/agents/debrief.md`, `docs/agents/issue-tracker.md`, `docs/reference/four-times.md`, `docs/adr/0001-private-groups-load-by-environment.md`
