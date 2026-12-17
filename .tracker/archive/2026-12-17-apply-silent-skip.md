@@ -1,8 +1,17 @@
-- **Automated checks**: `tests/unit/conftest.py`'s `FakeCtx` runs no command, so no unit test saw that `ctx.run(..., capture_output=True)` puts the child on a PTY; `tests/unit/commands/test_mise_dotfiles_apply.py` now runs `_run_mise_dotfiles_apply` through the real `bake.ui.run.run` with a stand-in `mise` that links only when it has no terminal.
+- **Automated checks**: `tests/unit/conftest.py`'s `FakeCtx` runs no command, so no unit test saw that `ctx.run(..., capture_output=True)` puts the child on a PTY.
+- **Automated checks**: `tests/unit/commands/test_mise_dotfiles_apply.py` now runs `_run_mise_dotfiles_apply` through the real `bake.ui.run.run` with a stand-in `mise` that links only when it has no terminal.
 - **Automated checks**: `tests/integration/conftest.py`'s `Machine.apply` calls mise with `subprocess.run` and pipes, not through `src/python/commands/apply.py`, so `bake test-integration` passed while `bake apply` linked nothing.
-- **Automated checks**: on mise 2026.12.9, `mise dotfiles apply` on a terminal asks `apply ...? [y/N]`, and with no answer prints `mise files: skipped` and exits 0; with stdout and stderr on pipes it asks nothing, even when stdin is a terminal. `src/python/commands/apply.py` now captures with `stream=False` and exits 1 on a `skipped` line.
-- **Automated checks**: on mise 2026.12.9 in a throwaway `HOME`, `mise dotfiles apply --yes` still refuses an existing regular file (exit 1, file unchanged) and merges into an existing `~/.claude/settings.json` without dropping its keys; Apply does not pass `--yes`, as `.tracker/archive/initialization/spec.md` decided.
-- **Navigation**: a new Orca worktree has an empty `private/`; `git submodule update --init` in the worktree filled it in 3 seconds, because the pinned private commit is on private's `origin/main`.
-- **Automated checks**: the skip guard in `src/python/commands/apply.py` matched only a one-word step with nothing after `skipped`, so `mise login items: skipped` or a suffixed line passed as success; it now matches `^mise [^:\n]+: skipped\b`, and `tests/unit/commands/test_mise_dotfiles_apply.py` covers a two-word step, a suffix and an applied path that contains `skipped`.
-- **Navigation**: `docs/reference/four-times.md` now says Apply never asks for confirmation, on a terminal or not; no ADR was written, because `docs/agents/steering.md` says to put the reason in a comment or the docs when in doubt.
+- **Automated checks**: on mise 2026.12.9, `mise dotfiles apply` on a terminal asks `apply ...? [y/N]`, and with no answer prints `mise files: skipped` and exits 0.
+- **Automated checks**: on mise 2026.12.9, `mise dotfiles apply` with stdout and stderr on pipes asks nothing, even when stdin is a terminal.
+- **Automated checks**: `src/python/commands/apply.py` now captures with `stream=False` and exits 1 on a `skipped` line.
+- **Automated checks**: on mise 2026.12.9 in a throwaway `HOME`, `mise dotfiles apply --yes` still refuses an existing regular file (exit 1, file unchanged).
+- **Automated checks**: on mise 2026.12.9 in a throwaway `HOME`, `mise dotfiles apply --yes` merges into an existing `~/.claude/settings.json` without dropping its keys.
+- **Automated checks**: Apply does not pass `--yes` without `--force`, as `.tracker/archive/initialization/spec.md` decided.
+- **Navigation**: a new Orca worktree has an empty `private/`.
+- **Navigation**: `git submodule update --init` in the worktree filled `private/` in 3 seconds, because the pinned private commit is on private's `origin/main`.
+- **Automated checks**: the skip guard in `src/python/commands/apply.py` matched only a one-word step with nothing after `skipped`, so `mise login items: skipped` or a suffixed line passed as success.
+- **Automated checks**: the skip guard now matches `^mise [^:\n]+: skipped\b`.
+- **Automated checks**: `tests/unit/commands/test_mise_dotfiles_apply.py` covers a two-word step and an applied path that contains `skipped`.
+- **Navigation**: `docs/reference/four-times.md` now says Apply never asks for confirmation, on a terminal or not.
+- **Navigation**: no ADR records that Apply never asks, because `docs/agents/steering.md` says to put the reason in a comment or the docs when in doubt.
 - **Read**: `AGENTS.md`, `CONTRIBUTING.md`, `CODING_STANDARDS.md`, `docs/agents/debrief.md`, `docs/reference/four-times.md`, `.tracker/archive/initialization/spec.md`, `docs/agents/steering.md`
