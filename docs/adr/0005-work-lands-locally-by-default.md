@@ -13,6 +13,8 @@ Consequences:
 
 Amendment (2026-12-15): Sync merges its own PRs once CI passes. CI is the gate, not an owner review, so one `/dotfiles-sync` runs the whole round: it opens each PR as a draft, waits for the checks, marks it ready and squash merges it with the Conventional Commit title. Public's PR goes first, since private's CI checks out public main and tests private's PR inside it, while public's CI never reads private. Public's PR pins `private` at private's origin/main, and public's pointer lands locally as `chore: bump private` once private lands. A failing check stops the run with the PR open, and the next run resumes it.
 
+Amendment (2026-12-18): the Sync skill was renamed `/sync-dotfiles`; the text above keeps its old name.
+
 Alternatives rejected:
 
 - PR for every change: slow for a single author, and it doubles the pointer handling.
