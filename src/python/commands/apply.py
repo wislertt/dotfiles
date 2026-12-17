@@ -60,11 +60,11 @@ class ApplyMixin(GlobalSkillsMixin, FnoxSpace[str | None]):
                 raise SystemExit(1) from e
 
     def _run_mise_dotfiles_apply(self, force: bool = False) -> None:
-        # Without --force a conflicting regular file makes mise exit non-zero; with it, bake can't answer mise's prompt
+        # without --force a conflicting regular file makes mise exit non-zero
         cmd = ["mise", "dotfiles", "apply", *(["--force", "--yes"] if force else [])]
         if (repo.ROOT / "private" / "src").is_dir():
             cmd[1:1] = ["-E", "private"]
-        # captured through pipes: on the terminal bake captures with by default, mise asks to confirm and links nothing
+        # pipes, not bake's default PTY: on a terminal mise asks to confirm and links nothing
         result = self.ctx.run(
             cmd, check=False, capture_output=True, stream=False, color=False
         )
@@ -79,7 +79,7 @@ class ApplyMixin(GlobalSkillsMixin, FnoxSpace[str | None]):
                 "`bake apply`. To overwrite on purpose, run `bake apply --force`."
             )
             raise SystemExit(1)
-        if re.search(r"^mise \w+: skipped$", output, re.MULTILINE):
+        if re.search(r"^mise [^:\n]+: skipped\b", output, re.MULTILINE):
             console.error(output)
             console.error(
                 "Apply incomplete: mise asked to confirm, got no answer and skipped the "

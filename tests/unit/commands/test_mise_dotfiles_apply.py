@@ -70,18 +70,40 @@ def test_failed_apply_names_the_files_mise_refused(
         bakebook._run_mise_dotfiles_apply()
 
 
+@pytest.mark.parametrize(
+    "skipped_line",
+    [
+        "mise files: skipped",
+        "mise login items: skipped",
+        "mise files: skipped (not confirmed)",
+    ],
+)
 def test_apply_that_mise_skipped_exits_nonzero(
     bakebook: bakefile.MyBakebook,
     fake_ctx: FakeCtx,
     fake_repo: Path,
     failed_with: Callable[[str], AbstractContextManager[None]],
+    skipped_line: str,
 ) -> None:
     del fake_repo
     fake_ctx.stderr["mise dotfiles apply"] = (
-        "files: apply ~/.config, ~? [y/N]\nmise files: skipped\n"
+        f"files: apply ~/.config, ~? [y/N]\n{skipped_line}\n"
     )
     with failed_with("Apply incomplete"):
         bakebook._run_mise_dotfiles_apply()
+
+
+def test_applied_path_named_skipped_is_not_a_skip(
+    bakebook: bakefile.MyBakebook,
+    fake_ctx: FakeCtx,
+    fake_repo: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    del fake_repo
+    applied = "mise files: applied ~/.config/mise files: skipped, ~/skipped"
+    fake_ctx.stderr["mise dotfiles apply"] = f"{applied}\n"
+    bakebook._run_mise_dotfiles_apply()
+    assert applied in capsys.readouterr().out
 
 
 def test_successful_apply_shows_what_mise_did(
