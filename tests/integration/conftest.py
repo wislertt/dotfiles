@@ -41,7 +41,14 @@ class Machine:
         self.repo = copy_repo(root / "repo", with_private=with_private)
         self.home = root / "home"
         self.home.mkdir()
+        # an inherited XDG_* or MISE_* path makes mise load the real machine's config
+        inherited = {
+            k: v
+            for k, v in os.environ.items()
+            if not k.startswith(("XDG_", "MISE_", "__MISE_"))
+        }
         self.env = {
+            **inherited,
             "HOME": str(self.home),
             "MISE_TRUSTED_CONFIG_PATHS": str(self.repo),
             "MISE_DATA_DIR": str(Path(os.environ["HOME"]) / ".local/share/mise"),
@@ -50,16 +57,11 @@ class Machine:
     def apply(
         self, *flags: str, state_home: Path | None = None
     ) -> subprocess.CompletedProcess[str]:
-        env = {
-            **{k: v for k, v in os.environ.items() if k != "XDG_STATE_HOME"},
-            **self.env,
-        }
-        if state_home:
-            env["XDG_STATE_HOME"] = str(state_home)
+        state = {"XDG_STATE_HOME": str(state_home)} if state_home else {}
         return subprocess.run(
             [MISE, *flags, "dotfiles", "apply"],
             cwd=self.repo,
-            env=env,
+            env={**self.env, **state},
             capture_output=True,
             text=True,
             check=False,

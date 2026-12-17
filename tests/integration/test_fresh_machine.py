@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import PropertyMock, patch
@@ -28,13 +29,13 @@ def test_public_clone_applies_and_a_second_apply_changes_nothing(
 def test_applys_mise_step_is_not_asked_to_confirm(
     public_machine: Machine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    for name, value in public_machine.env.items():
-        monkeypatch.setenv(name, value)
-    monkeypatch.delenv("XDG_STATE_HOME", raising=False)
     monkeypatch.chdir(public_machine.repo)
     monkeypatch.setattr(repo, "ROOT", public_machine.repo)
 
-    with patch.object(bakefile.MyBakebook, "ctx", new_callable=PropertyMock) as ctx:
+    with (
+        patch.dict(os.environ, public_machine.env, clear=True),
+        patch.object(bakefile.MyBakebook, "ctx", new_callable=PropertyMock) as ctx,
+    ):
         ctx.return_value = SimpleNamespace(run=bake_run, dry_run=False)
         bakefile.MyBakebook()._run_mise_dotfiles_apply()
 
