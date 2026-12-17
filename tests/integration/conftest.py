@@ -41,15 +41,18 @@ class Machine:
         self.repo = copy_repo(root / "repo", with_private=with_private)
         self.home = root / "home"
         self.home.mkdir()
+        self.env = {
+            "HOME": str(self.home),
+            "MISE_TRUSTED_CONFIG_PATHS": str(self.repo),
+            "MISE_DATA_DIR": str(Path(os.environ["HOME"]) / ".local/share/mise"),
+        }
 
     def apply(
         self, *flags: str, state_home: Path | None = None
     ) -> subprocess.CompletedProcess[str]:
         env = {
             **{k: v for k, v in os.environ.items() if k != "XDG_STATE_HOME"},
-            "HOME": str(self.home),
-            "MISE_TRUSTED_CONFIG_PATHS": str(self.repo),
-            "MISE_DATA_DIR": str(Path(os.environ["HOME"]) / ".local/share/mise"),
+            **self.env,
         }
         if state_home:
             env["XDG_STATE_HOME"] = str(state_home)

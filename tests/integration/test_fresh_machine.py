@@ -1,6 +1,13 @@
 import json
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import PropertyMock, patch
 
+import pytest
+from bake.ui.run import run as bake_run
+
+from src.python import bakefile
+from src.python.core import repo
 from tests.integration.conftest import Machine
 
 
@@ -16,6 +23,22 @@ def test_public_clone_applies_and_a_second_apply_changes_nothing(
     second = public_machine.apply()
     assert second.returncode == 0, second.stderr
     assert public_machine.links() == links
+
+
+def test_bake_apply_runs_the_real_mise_without_being_asked_to_confirm(
+    public_machine: Machine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name, value in public_machine.env.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.delenv("XDG_STATE_HOME", raising=False)
+    monkeypatch.chdir(public_machine.repo)
+    monkeypatch.setattr(repo, "ROOT", public_machine.repo)
+
+    with patch.object(bakefile.MyBakebook, "ctx", new_callable=PropertyMock) as ctx:
+        ctx.return_value = SimpleNamespace(run=bake_run, dry_run=False)
+        bakefile.MyBakebook()._run_mise_dotfiles_apply()
+
+    assert public_machine.links()
 
 
 def test_apply_links_the_repo_as_the_global_bake_directory(
