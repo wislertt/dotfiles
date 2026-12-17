@@ -21,7 +21,7 @@ class ApplyMixin(GlobalSkillsMixin, FnoxSpace[str | None]):
         force: Annotated[
             bool,
             typer.Option(
-                help="Let the dotfiles win: overwrite conflicting files and reset Claude Code's permission and hook lists to ours"
+                help="Let the dotfiles win: overwrite conflicting files and, with the private companion, reset the Claude Code permission and hook lists we declare, dropping entries added to them"
             ),
         ] = False,
     ) -> None:
