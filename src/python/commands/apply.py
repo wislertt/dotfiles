@@ -60,7 +60,7 @@ class ApplyMixin(GlobalSkillsMixin, FnoxSpace[str | None]):
                 raise SystemExit(1) from e
 
     def _run_mise_dotfiles_apply(self, force: bool = False) -> None:
-        # without --force a conflicting regular file makes mise exit non-zero; with it, --yes because bake can't answer a prompt
+        # without --force a conflicting regular file makes mise exit non-zero; --yes is a safeguard in case mise ever prompts with it
         cmd = ["mise", "dotfiles", "apply", *(["--force", "--yes"] if force else [])]
         if (repo.ROOT / "private" / "src").is_dir():
             cmd[1:1] = ["-E", "private"]
