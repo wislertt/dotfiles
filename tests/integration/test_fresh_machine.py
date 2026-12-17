@@ -25,7 +25,7 @@ def test_public_clone_applies_and_a_second_apply_changes_nothing(
     assert public_machine.links() == links
 
 
-def test_bake_apply_runs_the_real_mise_without_being_asked_to_confirm(
+def test_applys_mise_step_is_not_asked_to_confirm(
     public_machine: Machine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     for name, value in public_machine.env.items():
