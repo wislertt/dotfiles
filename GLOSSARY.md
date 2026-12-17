@@ -73,7 +73,7 @@ _Avoid_: machine ID (the unhashed ID it comes from), machine name
 _Avoid_: feature branch, `working` (the single branch every machine shared before)
 
 **Sync**:
-Run with `/dotfiles-sync`. Landing this machine's Working branch on main in both repos, private first and then public repointed at the new private main, then bringing main back to this machine. It lands locally by default, through a PR it merges once CI passes when CI must check the change.
+Run with `/sync-dotfiles`. Landing this machine's Working branch on main in both repos, private first and then public repointed at the new private main, then bringing main back to this machine. It lands locally by default, through a PR it merges once CI passes when CI must check the change.
 _Avoid_: deploy, release, pull (bringing main back is only its last part)
 
 **Disposable**:

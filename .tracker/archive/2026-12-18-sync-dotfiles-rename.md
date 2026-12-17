@@ -1,0 +1,2 @@
+- **Stale steering**: the Sync skill lives in private (`private/src/skills/sync-dotfiles`) but public names it in `GLOSSARY.md`, `CONTRIBUTING.md` (generated from `src/python/commands/managed_content.py`), `src/python/core/sync_status.py` and `src/python/commands/setup_update.py`, so a rename touches both repos.
+- **Read**: `docs/agents/debrief.md`, `docs/adr/0003-tidy-removes-per-item-with-keep-lists.md`, `docs/adr/0005-work-lands-locally-by-default.md`
