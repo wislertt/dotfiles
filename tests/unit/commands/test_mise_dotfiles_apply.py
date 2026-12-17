@@ -71,12 +71,7 @@ def test_failed_apply_names_the_files_mise_refused(
 
 
 @pytest.mark.parametrize(
-    "skipped_line",
-    [
-        "mise files: skipped",
-        "mise login items: skipped",
-        "mise files: skipped (not confirmed)",
-    ],
+    "skipped_line", ["mise files: skipped", "mise login items: skipped"]
 )
 def test_apply_that_mise_skipped_exits_nonzero(
     bakebook: bakefile.MyBakebook,
@@ -118,23 +113,45 @@ def test_successful_apply_shows_what_mise_did(
     assert "mise files: applied ~/.config, ~" in capsys.readouterr().out
 
 
+def _put_mise_on_path(
+    fake_repo: Path, monkeypatch: pytest.MonkeyPatch, script: str
+) -> None:
+    mise = fake_repo / "stand-in" / "mise"
+    mise.parent.mkdir()
+    mise.write_text(f"#!/bin/sh\n{script}")
+    mise.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{mise.parent}:{os.environ['PATH']}")
+
+
+def test_failed_apply_shows_mise_output_once_through_the_real_bake_runner(
+    bakebook: bakefile.MyBakebook,
+    fake_ctx: FakeCtx,
+    fake_repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _put_mise_on_path(fake_repo, monkeypatch, "echo refused-file >&2; exit 1\n")
+    monkeypatch.setattr(fake_ctx, "run", bake_run)
+
+    with pytest.raises(SystemExit):
+        bakebook._run_mise_dotfiles_apply()
+
+    assert capsys.readouterr().err.count("refused-file") == 1
+
+
 def test_mise_gets_no_terminal_to_ask_on_through_the_real_bake_runner(
     bakebook: bakefile.MyBakebook,
     fake_ctx: FakeCtx,
     fake_repo: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # stands in for mise: on a terminal it asks, gets no answer and links nothing
-    stand_in = fake_repo / "stand-in" / "mise"
-    stand_in.parent.mkdir()
-    stand_in.write_text(
-        "#!/bin/sh\n"
+    _put_mise_on_path(
+        fake_repo,
+        monkeypatch,
         'if [ -t 1 ] || [ -t 2 ]; then echo "mise files: skipped" >&2; exit 0; fi\n'
-        'touch "$APPLIED"\n'
+        'touch "$APPLIED"\n',
     )
-    stand_in.chmod(0o755)
     applied = fake_repo / "applied"
-    monkeypatch.setenv("PATH", f"{stand_in.parent}:{os.environ['PATH']}")
     monkeypatch.setenv("APPLIED", str(applied))
     monkeypatch.setattr(fake_ctx, "run", bake_run)
 

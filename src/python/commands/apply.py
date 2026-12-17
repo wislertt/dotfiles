@@ -60,13 +60,18 @@ class ApplyMixin(GlobalSkillsMixin, FnoxSpace[str | None]):
                 raise SystemExit(1) from e
 
     def _run_mise_dotfiles_apply(self, force: bool = False) -> None:
-        # without --force a conflicting regular file makes mise exit non-zero
+        # without --force a conflicting regular file makes mise exit non-zero; with it, --yes because bake can't answer a prompt
         cmd = ["mise", "dotfiles", "apply", *(["--force", "--yes"] if force else [])]
         if (repo.ROOT / "private" / "src").is_dir():
             cmd[1:1] = ["-E", "private"]
         # pipes, not bake's default PTY: on a terminal mise asks to confirm and links nothing
         result = self.ctx.run(
-            cmd, check=False, capture_output=True, stream=False, color=False
+            cmd,
+            check=False,
+            capture_output=True,
+            stream=False,
+            echo=self.ctx.dry_run,  # else bake prints a failure's output before we do
+            color=False,
         )
         output = "\n".join(
             part for part in (result.stdout.strip(), result.stderr.strip()) if part
@@ -81,10 +86,7 @@ class ApplyMixin(GlobalSkillsMixin, FnoxSpace[str | None]):
             raise SystemExit(1)
         if re.search(r"^mise [^:\n]+: skipped\b", output, re.MULTILINE):
             console.error(output)
-            console.error(
-                "Apply incomplete: mise asked to confirm, got no answer and skipped the "
-                "steps named above."
-            )
+            console.error("Apply incomplete: mise skipped the steps named above.")
             raise SystemExit(1)
         if output:
             console.echo(output, markup=False, highlight=False)
