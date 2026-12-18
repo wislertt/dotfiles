@@ -32,7 +32,7 @@ hash = "sha256:7f3c74ca250ec46efbe027be47329fbe020db13957b4553ae29e7ef090598b46"
 
 [managed-content."AGENTS.md"]
 template = "bakelib.factories:agents.md"
-hash = "sha256:b4ad4c3b180444f6c22cb44d0f7d6886e03d7fd17eb96737635a5f8c9c00fa01"
+hash = "sha256:aa89d4352d0c8f951295c30ef73a9c8432235b66f8dbd581ee61e602635d8c89"
 editable.intro = "Public dotfiles, linked with mise and driven by `bake`; the `private/` submodule holds whatever says who or where, and this bakefile is also the global bake (`bake -g`). macOS and Linux are tested in CI (the Fresh-machine job): keep new config portable where it is cheap, and guard anything macOS-only (the Brewfile apps are macOS-only).\n"
 editable.pointers = "- Read `docs/reference/layout.md` before adding a file, a link target, a zsh module, a tool or a bake command.\n- Read `docs/reference/four-times.md` before changing what Apply, Setup or Update do.\n- Read `docs/reference/tidy.md` before changing Tidy, a Keep list, or what Apply, Setup or Update remove.\n"
 editable.rules = "### Four homes\n\n- Put each thing in exactly one home:\n    - **Bitwarden**: secret values only, named `sc-{env}-{issuer}-{scope}-{kind}` (`sc-p-…` real values in project `personal`, `sc-d-…` dummies for CI in project `ci`). Test: would leaking it cause harm?\n    - **Public repo**: secret references (names in `fnox.toml`, never values) and config that is the same on every machine and reveals nothing about the owner. Test: could a stranger read it with no loss?\n    - **Private repo** (the `private/` submodule): anything that reveals an account, employer or work setup, or is personal. Still no secret values. Test: does it say who or where?\n    - **Disposable**: state a machine regenerates and nothing versions (service passwords, OAuth tokens, the AIClient2API key in `~/aiclient2api/api-key`, containers, `~/.aws/sso/cache`, `.venv`, `.scratch/`). Test: can it be deleted and rebuilt?\n\n### Secrets and bake verbs\n\n- Pass a secret to a program at start, as an env var or argument fetched with `bake secret get`.\n- Never write a secret into a file we manage. A file a tool owns and writes itself is disposable: leave it alone.\n- Keep each verb to its job: `bake secret refresh` only refreshes the cache, a fetch function only fetches, and `bake apply` only links, then asserts.\n- Put anything that starts or changes a service in a script in `src/bin/`.\n- Assign every new thing to one of the Four times when it is added, and capture it in that step: Apply (`bake apply`), Setup (`bake setup-dev`), Update (`bake update`) or Use (a linked script or a shell start runs).\n\n### Conduct\n\n- Do not print values from a secret-adjacent file. Check by length or hash, or copy to the clipboard.\n- Put a temporary secret the agent needs (for example a CI token) into the gitignored `fnox.local.toml`, age-encrypted, never into `fnox.toml` (a bare `fnox set` writes there). The user stores it from the clipboard (`! pbpaste | fnox -c fnox.local.toml set -p bake-cache-age NAME_TMP`); the agent reads it with `fnox -c fnox.local.toml get NAME_TMP`, never prints it, and removes it when done (`fnox -c fnox.local.toml remove NAME_TMP`).\n- Verify before claiming. Run it or read the file.\n- Do not delete or stop something because it looks unused. Look at the target and ask.\n- Do not name the account or employer behind a private choice in any public file.\n- Use GitHub Issues on `wislertt/dotfiles` only when the owner asks for one.\n"
@@ -43,7 +43,7 @@ hash = "sha256:3de61e78b3d3a2427219481306b834d0fe3ea5f65e3875615938909d5bbef21d"
 
 [managed-content."CONTRIBUTING.md"]
 template = "bakelib.factories:contributing.md"
-hash = "sha256:387b42b716f7097c9f9846a53e5fe7d06cd79cfb759f55e51984e209cbb0b829"
+hash = "sha256:78209254f196d1d9fd6a8844b7e67593dede86d347b32d404c18879c559316f7"
 editable.repo = "- Conventions (Four homes, secrets, bake verbs, conduct): [AGENTS.md](./AGENTS.md). Vocabulary: [GLOSSARY.md](./GLOSSARY.md). Decisions and their reasons: [docs/adr/](./docs/adr/).\n- Layout, link targets and where a new bake command goes: [docs/reference/layout.md](./docs/reference/layout.md).\n- What Apply, Setup, Update and Use do, and the fresh-machine steps: [docs/reference/four-times.md](./docs/reference/four-times.md).\n- What Tidy removes and the Keep lists: [docs/reference/tidy.md](./docs/reference/tidy.md).\n- `bake test` runs the unit tests and `bake test-integration` runs the slow ones in a throwaway `HOME`.\n"
 
 [managed-content."GLOSSARY-MAP.md"]
@@ -56,7 +56,7 @@ hash = "sha256:7f3c74ca250ec46efbe027be47329fbe020db13957b4553ae29e7ef090598b46"
 
 [managed-content."docs/agents/debrief.md"]
 template = "bakelib.factories:debrief.md"
-hash = "sha256:953883f958a462eb33f6be8f4bce82780b223767aaea0c6047a3f2c4b0af466e"
+hash = "sha256:3bbfb70e09509c248aaad55cb614b43424318b90ec499163a67657f5fe412d4a"
 
 [managed-content."docs/agents/domain.md"]
 template = "bakelib.factories:domain.md"
@@ -64,7 +64,7 @@ hash = "sha256:1744129badaab7f2373e7c33fa7da2689dfbad57b74c27dbe4e545e96908b3f2"
 
 [managed-content."docs/agents/issue-tracker.md"]
 template = "bakelib.factories.tracker:local-markdown-issue-tracker.md"
-hash = "sha256:2ccbd4fda2042ed7d64f7ad127b49d2ed02c96e568a5e0753827be57cc26d0b9"
+hash = "sha256:e2589c0344ecde7e8f0448e77d931857a2547cce652d6aa54ebe5738faa25ca0"
 
 [managed-content."docs/agents/pstack/LICENSE.md"]
 template = "bakelib.factories:pstack-license.md"
@@ -80,7 +80,7 @@ hash = "sha256:1d7cb7ab244a1f73bd4d8a1478e85658d87ae7d6ea8bb2517994c17711684b1f"
 
 [managed-content."docs/agents/steering.md"]
 template = "bakelib.factories:steering.md"
-hash = "sha256:2776fa2b95ba1b13400060215cde8542f1563f5e190da77d15e9aa5b14c07d66"
+hash = "sha256:a17392c7ae83ad61fc30235f17f8a32370ab16e36ae2bb5df41fdf4228f5ab8f"
 editable.repo = "| File                           | Load    | Read by            | Edit when                  |\n| ------------------------------ | ------- | ------------------ | -------------------------- |\n| `docs/reference/layout.md`     | pointed | Explore, Implement | Navigation, Stale steering |\n| `docs/reference/four-times.md` | pointed | Explore, Implement | Navigation, Stale steering |\n| `docs/reference/tidy.md`       | pointed | Implement          | Navigation, Stale steering |\n"
 
 [managed-content."docs/agents/triage-labels.md"]
