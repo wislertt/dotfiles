@@ -325,14 +325,14 @@ def test_table_without_private_or_gh() -> None:
         "pr           -                ? (gh did not answer)\n"
         "cd on main   -                ? (gh did not answer)\n"
         "pointer      unknown: private is not checked out\n"
-        "next         bring main back: run /dotfiles-sync"
+        "next         bring main back: run /sync-dotfiles"
     )
 
 
 def test_table_resumes_an_open_pr() -> None:
     status = _status(public=_repo(Repo.PUBLIC, ahead=1, pr="OPEN"))
     assert sync.table(status, WHEN).splitlines()[8] == (
-        "next         merge the open PR once CI passes: run /dotfiles-sync"
+        "next         merge the open PR once CI passes: run /sync-dotfiles"
     )
 
 
