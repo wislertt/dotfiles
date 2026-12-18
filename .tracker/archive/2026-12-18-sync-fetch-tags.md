@@ -1,0 +1,2 @@
+- **Navigation**: `bake -g sync-status`'s fetch is `SyncMixin.sync_status` in `src/python/commands/sync.py`; the private `sync-dotfiles` skill reads tags and refs from it, so a change to what it fetches pairs with a private change.
+- **Read**: `AGENTS.md`, `docs/agents/debrief.md`, `tests/unit/commands/sync_repos.py`

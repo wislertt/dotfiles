@@ -9,7 +9,7 @@ from src.python import bakefile
 from src.python.commands.sync import SyncMixin
 from src.python.core import sync_status as sync
 from src.python.core.sync import Repo
-from tests.unit.commands.sync_repos import WORKING, Repos
+from tests.unit.commands.sync_repos import WORKING, Repos, git
 
 RUN = sync.CdRun(
     "success", datetime(2026, 12, 15, 12, 0, tzinfo=UTC), "https://example.test/run/1"
@@ -128,6 +128,24 @@ def test_work_landed_elsewhere_shows_as_behind_after_the_fetch(
     shown = _status(git_book, capsys)
     assert shown["public"]["behind"] == 1
     assert shown["public"]["ahead"] == 0
+
+
+def test_the_fetch_moves_a_tag_origin_moved_and_drops_one_origin_deleted(
+    git_book: bakefile.MyBakebook,
+    repos: Repos,
+    github: dict[Repo, sync.GitHubFacts],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    del github
+    for tag in ("v0", "v0.0.1"):
+        git(repos.public_origin, "tag", tag, "main")
+    git(repos.public, "fetch", "-q", "--tags")
+    moved = repos.land_elsewhere(repos.public_origin, "other.md")
+    git(repos.public_origin, "tag", "-f", "v0", "main")
+    git(repos.public_origin, "tag", "-d", "v0.0.1")
+    _status(git_book, capsys)
+    assert git(repos.public, "rev-parse", "v0") == moved
+    assert git(repos.public, "tag", "--list") == "v0"
 
 
 def test_no_fetch_reads_origin_main_as_last_fetched(

@@ -57,7 +57,16 @@ class SyncMixin(GitMixin):
         github: dict[Repo, status_core.GitHubFacts] = {}
         for which, path in self._repos():
             if fetch:
-                self._git(path, "fetch", "--quiet", "origin")
+                # as the git-fetch skill does: a plain fetch never moves a tag already held (v0, v0.0)
+                self._git(
+                    path,
+                    "fetch",
+                    "--quiet",
+                    "--prune",
+                    "--prune-tags",
+                    "--force",
+                    "origin",
+                )
             github[which] = self._github(path, branch)
             merged = self._fetch_merged_head(path, github[which].pr, fetch=fetch)
             snapshots[which] = self._snapshot(path, branch, merged)
