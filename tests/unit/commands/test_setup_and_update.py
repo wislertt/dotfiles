@@ -217,7 +217,7 @@ def test_sync_skips_quietly_when_private_is_on_this_machines_working_branch(
     bakebook._sync_submodules(frozen=True)
     assert not _synced(fake_ctx)
     out = capsys.readouterr()
-    assert "/dotfiles-sync" in out.out + out.err
+    assert "/sync-dotfiles" in out.out + out.err
     assert MARKS.warn not in out.out + out.err
 
 

@@ -6,6 +6,7 @@
 
 - Read `CODING_STANDARDS.md` before writing code or reviewing a diff.
 - Read `docs/agents/steering.md` before editing a Steering file or reviewing a diff to one.
+- Read `docs/agents/pstack/comment-sicko.md` and `docs/agents/pstack/unslop.md` before reviewing a diff.
 - Read `GLOSSARY-MAP.md` and the glossaries it lists before naming something new.
 - Read `docs/adr/` before changing a decision already made.
 
@@ -22,8 +23,8 @@
 
 - Each machine commits dotfiles work to its Working branch, `working-<machine tag>`, in both repos: `bake -g commit` from any directory, with `--push` to back it up.
 - `bake -g sync-status` shows where both repos stand against origin/main and the next step.
-- `/dotfiles-sync` runs Sync: it squash merges the working branch into local main, private first, runs `bake lint` and the unit tests, pushes main, repoints public at the new private main, lands public the same way, brings main back to this machine (`bake apply`, and a note when `bake setup-dev` is needed) and watches both CD runs. With nothing to land, it only brings main back.
-- A change only CI can check (CI workflows, bootstrap, anything only Linux CI runs) lands through a PR instead, public first: Sync opens each PR as a draft, waits for CI, marks it ready and squash merges it, then bumps public's pointer and finishes as a local landing does. A failing check stops it with the PR open, and the next `/dotfiles-sync` resumes it. `/dotfiles-sync pr` or `local` overrides the choice. Why work lands locally by default: [docs/adr/0005-work-lands-locally-by-default.md](./docs/adr/0005-work-lands-locally-by-default.md).
+- `/sync-dotfiles` runs Sync: it squash merges the working branch into local main, private first, runs `bake lint` and the unit tests, pushes main, repoints public at the new private main, lands public the same way, brings main back to this machine (`bake apply`, and a note when `bake setup-dev` is needed) and watches both CD runs. With nothing to land, it only brings main back.
+- A change only CI can check (CI workflows, bootstrap, anything only Linux CI runs) lands through a PR instead, public first: Sync opens each PR as a draft, waits for CI, marks it ready and squash merges it, then bumps public's pointer and finishes as a local landing does. A failing check stops it with the PR open, and the next `/sync-dotfiles` resumes it. `/sync-dotfiles pr` or `local` overrides the choice. Why work lands locally by default: [docs/adr/0005-work-lands-locally-by-default.md](./docs/adr/0005-work-lands-locally-by-default.md).
 
 ## Tickets
 

@@ -3,3 +3,4 @@
 brew "mise"
 cask "docker-desktop"
 cask "zed"
+cask "mattt/tap/imcp"

@@ -1,0 +1,2 @@
+- **Navigation**: Neither `GLOSSARY.md` "Brewfile" nor `docs/reference/tidy.md` says that a tap-qualified cask (`cask "mattt/tap/imcp"`) is allowed while a `tap` line is not, or that Tidy ignores taps; this was read from `src/python/core/brewfiles.py` (`CASK_LINE`) and `cleanup_listing` in `src/python/core/tidy.py`, which keeps only the casks and formulae headings of `brew bundle cleanup`.
+- **Read**: `AGENTS.md`, `GLOSSARY.md`, `README.md`, `docs/reference/tidy.md`, `docs/adr/0002-mise-for-tools-brew-for-mac-apps.md`, `docs/agents/debrief.md`

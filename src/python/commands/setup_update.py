@@ -94,7 +94,7 @@ class SetupUpdateMixin(
     def _sync_submodules(self, frozen: bool = False) -> None:
         if branch := self._private_on_working_branch():
             console.info(
-                f"Skipping submodule sync, private/ is on {branch}; run /dotfiles-sync to land it"
+                f"Skipping submodule sync, private/ is on {branch}; run /sync-dotfiles to land it"
             )
             return
         # a sync detaches private at the pinned commit, which strands work in progress there

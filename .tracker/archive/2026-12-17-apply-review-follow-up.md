@@ -1,0 +1,4 @@
+- **Automated checks**: `tests/integration/conftest.py` replaced `HOME` but passed on `XDG_CONFIG_HOME`, `MISE_CONFIG_DIR`, `MISE_GLOBAL_CONFIG_FILE`, `MISE_SYSTEM_CONFIG_DIR` and `MISE_SYSTEM_CONFIG_FILE`.
+- **Automated checks**: mise created links declared in a config that any of those variables named.
+- **Automated checks**: `Machine.env` in `tests/integration/conftest.py` now drops every inherited `XDG_*`, `MISE_*` and `__MISE_*` variable.
+- **Read**: `AGENTS.md`, `CONTRIBUTING.md`, `CODING_STANDARDS.md`, `docs/agents/steering.md`, `docs/agents/debrief.md`, `docs/agents/pstack/comment-sicko.md`, `docs/reference/four-times.md`
