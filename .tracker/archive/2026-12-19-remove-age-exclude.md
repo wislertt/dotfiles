@@ -1,0 +1,3 @@
+- **Stale steering**: no line went stale when `mise.toml` lost `minimum_release_age_excludes`: `docs/adr/0002-mise-for-tools-brew-for-mac-apps.md` names the exemption mechanisms generically (`minimum_release_age_excludes`, `--minimum-release-age 0s`) but never states this repo holds one, and no README or workflow mentions the carve-out.
+- **Repeated work**: verifying the one-off release-age break needed two facts worth keeping: the setting maps to the env var `MISE_MINIMUM_RELEASE_AGE` (mise 2026.12.12), and `mise ls-remote pipx:bakefile` applies the filter itself — without the env var it stops at 0.0.125 while `mise.lock` pins 0.0.129, with `MISE_MINIMUM_RELEASE_AGE=0` the same command shows 0.0.129.
+- **Read**: docs/agents/debrief.md
