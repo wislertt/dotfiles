@@ -32,9 +32,10 @@ Public dotfiles, linked with mise and driven by `bake`; the `private/` submodule
 
 - Pass a secret to a program at start, as an env var or argument fetched with `bake secret get`.
 - Never write a secret into a file we manage. A file a tool owns and writes itself is disposable: leave it alone.
-- Keep each verb to its job: `bake secret refresh` only refreshes the cache, a fetch function only fetches, and `bake apply` only links, then asserts.
+- Keep each verb to its job: `bake secret refresh` only refreshes the cache, a fetch function only fetches.
 - Put anything that starts or changes a service in a script in `src/bin/`.
 - Assign every new thing to one of the Four times when it is added, and capture it in that step: Apply (`bake apply`), Setup (`bake setup-dev`), Update (`bake update`) or Use (a linked script or a shell start runs).
+- Apply is a convergence command: what it enforces runs on every Apply, never gated on a changed-detection or run-count stamp; work too costly for every Apply belongs in Setup or Update by what it is, and a check too slow gets faster, not skipped.
 
 ### Conduct
 
