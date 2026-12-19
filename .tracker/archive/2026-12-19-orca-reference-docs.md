@@ -1,0 +1,3 @@
+- **Navigation**: Orca launch facts moved from the deleted wiki page to `docs/reference/orca.md`, each claim dated with its last check against Orca's app code; listed in CONTRIBUTING.md's More to read.
+- **Automated checks**: `bake lint` rewrites `bake.lock`'s managed-content hash for `CONTRIBUTING.md` when that file changes, so a docs-only commit can carry a lock line.
+- **Read**: `docs/agents/debrief.md`, `docs/reference/layout.md`, `docs/reference/four-times.md`, `docs/reference/tidy.md`

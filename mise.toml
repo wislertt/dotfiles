@@ -35,6 +35,8 @@ source = "src/merge/.claude/settings.json"
 mode = "symlink"
 source = "."
 
+[settings]
+
 [settings.dotfiles]
 root = "."
 

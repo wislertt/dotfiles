@@ -13,7 +13,7 @@ Each thing lives in exactly one home.
 
 ## Four times
 
-- **Apply** (`bake apply`): links the dotfiles, then asserts.
+- **Apply** (`bake apply`): links the dotfiles, enforces the macOS settings scripts, then asserts.
 - **Setup** (`bake setup-dev`): installs what is missing (mise tools, and on macOS the Brewfile apps), never upgrades mise tools, ends with Apply and the Signing key.
 - **Update** (`bake update`): upgrades tools and, on macOS, Brewfile apps, then prunes the old versions and caches it replaced, on demand.
 - **Use**: not a command. Whenever a linked script or shell start runs.
@@ -40,7 +40,7 @@ The Brewfile apps (`src/lib/Brewfile`, casks plus mise itself) are installed on 
 
 `bake update` upgrades tools and, on macOS, the Brewfile apps, only when you run it, then removes the old versions and caches it replaced (`mise prune`, `uv cache prune` and, on macOS, `brew cleanup`).
 
-`bake apply` links the dotfiles into `~`, then asserts (age key present, Bitwarden token stored, each declared secret resolves). It prints no secret values and writes nothing, but resolving a secret may contact the secret store. If the assert fails, it reports what is missing; on a new machine `bake setup-fnox` sets up the age key and token.
+`bake apply` links the dotfiles into `~`, runs every macOS settings script (so a setting the system or you reverted is repaired on every Apply; the Dock may restart), then asserts (age key present, Bitwarden token stored, each declared secret resolves). It prints no secret values, but resolving a secret may contact the secret store. If the assert fails, it reports what is missing; on a new machine `bake setup-fnox` sets up the age key and token.
 
 The repo root is also linked to `~/.config/bake`, which makes this the global bake: after `bake apply`, `bake <command>` works from any folder without a `bakefile.py`, and `bake -g <command>` reaches it from inside another project. It needs bakefile 0.0.87 or newer (earlier versions fail from a folder that has its own `src/__init__.py`).
 

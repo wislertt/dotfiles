@@ -32,8 +32,34 @@ eval "$(mise activate zsh)"
 # git-credential-manager: no default store on Linux (macOS uses the Keychain)
 [[ $OSTYPE == linux* ]] && export GCM_CREDENTIAL_STORE=secretservice
 
-# gh: expose the GitHub CLI login as GITHUB_TOKEN
-export GITHUB_TOKEN="$(gh auth token 2>/dev/null)"
+# gh: GITHUB_TOKEN is not exported at shell start; a rotated token used to leave every shell a stale value (401) that hid the working gh login
+# Only mise reads it from the environment without falling back to `gh auth token` (jactionlint and actions-up fall back on their own), so it is handed out per call: to mise, and to bake, whose Update runs `mise upgrade` as a subprocess
+_gh_token_run() {
+    local token
+    # gh auth token echoes an ambient GITHUB_TOKEN, which is how a stale one hid the working login: strip both first
+    if token=$(env -u GITHUB_TOKEN -u GH_TOKEN gh auth token 2>/dev/null) && [[ -n $token ]]; then
+        GITHUB_TOKEN=$token "$@"
+    else
+        "$@"
+    fi
+}
+
+mise() {
+    case ${1:-} in
+        # shell-state subcommands rewrite the shell, so they keep the eval mise's own function gives them
+        deactivate|shell|sh)
+            # help text is not zsh code: with a help flag, fall through to the binary, as mise's own function does
+            if [[ ! " $* " =~ " -h " ]] && [[ ! " $* " =~ " --help " ]]; then
+                eval "$(command mise "$@")"
+            else
+                command mise "$@"
+            fi
+            ;;
+        *) _gh_token_run command mise "$@" ;;
+    esac
+}
+
+bake() { _gh_token_run command bake "$@" }
 
 # gpg: warn before the commit signing key expires, since git then refuses to commit; Update renews it
 () {
