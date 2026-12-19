@@ -227,11 +227,16 @@ class GlobalSkillsMixin(MachineMixin):
         """What an agent won't find, by skill name only; reads, never writes."""
         home = Path.home()
         failures: list[str] = []
+        own = {s.name: self._own_folder(s.name) for s in self._get_own_skills()}
         installed = self._installed_skill_names(self._apm_home())
-        for name in sorted(installed | {s.name for s in self._get_own_skills()}):
+        for name in sorted(installed | set(own)):
             if not (home / skills.AGENT_SKILLS / name).is_dir():
                 failures.append(f"skill {name} is missing from ~/{skills.AGENT_SKILLS}")
-            elif failure := skills.claude_link_failure(home, name):
+            elif (
+                name in own
+                and (failure := skills.own_link_failure(home, name, own[name]))
+                or (failure := skills.claude_link_failure(home, name))
+            ):
                 failures.append(failure)
         if self._get_global_skills():
             failures += self._global_skills_audit_failures()
