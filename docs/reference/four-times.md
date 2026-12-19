@@ -7,7 +7,7 @@ Every new thing is assigned to one of these when it is added, and captured in th
 - **Update**: `bake update`, on demand. Upgrades tools and, on macOS, Brewfile apps, then prunes what it replaced (`mise prune`, `uv cache prune`, on macOS `brew cleanup`), moves the Global skills to their newest allowed versions and shows the diff, then renews and publishes the Signing key.
 - **Use**: not a bake command. Whenever something that invokes our dotfiles runs (a linked script, a shell start).
 
-Why Apply reruns what it enforces: Apply is a convergence command, and its promise is that the machine ends up in the state the repo describes, every run. Drift comes from outside the repo (a macOS update, the owner's own hand), so an unchanged source file says nothing about the machine; nothing Apply enforces is gated on a stamp of whether it ran.
+Why Apply reruns what it enforces: Apply is a convergence command, and its promise is that the machine ends up in the state the repo describes, every run. Drift comes from outside the repo (a macOS update, the owner's own hand), so an unchanged source file says nothing about the machine; nothing Apply enforces is gated on a stamp of whether it ran. Work that is cheap enough runs every Apply; work that is not belongs in Setup or Update by what it is, never behind a ran-once stamp.
 
 Fresh machine: install mise, log in to GitHub and clone (the private submodule needs it; move the `~/.config/gh/config.yml` the login writes aside, since Apply links that file), then `mise install`, `bake setup-fnox`, `bake setup-dev`. Everyday: `bake apply`.
 
