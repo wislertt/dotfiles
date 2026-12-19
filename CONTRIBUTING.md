@@ -36,4 +36,5 @@ Work is tracked as markdown files under `.tracker/`, committed to git. Read `doc
 - Layout, link targets and where a new bake command goes: [docs/reference/layout.md](./docs/reference/layout.md).
 - What Apply, Setup, Update and Use do, and the fresh-machine steps: [docs/reference/four-times.md](./docs/reference/four-times.md).
 - What Tidy removes and the Keep lists: [docs/reference/tidy.md](./docs/reference/tidy.md).
+- How Orca launches the agents, and what its settings do: [docs/reference/orca.md](./docs/reference/orca.md).
 - `bake test` runs the unit tests and `bake test-integration` runs the slow ones in a throwaway `HOME`.
