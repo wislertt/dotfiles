@@ -112,6 +112,102 @@ def test_apply_reports_a_claude_link_to_another_skill(
     )
 
 
+def _own_checkout_folder(home: Path) -> Path:
+    return home.parent / "private" / "src" / "skills" / "drafting"
+
+
+def _own_checkout(home: Path) -> Path:
+    # a checkout folder under private/src sends the apm home private, so its lock must exist
+    folder = _own_checkout_folder(home)
+    folder.mkdir(parents=True)
+    (folder / "SKILL.md").write_text("---\nname: drafting\n---\n")
+    apm_home = home.parent / "private" / "src" / "lib" / "apm"
+    apm_home.mkdir(parents=True)
+    (apm_home / "apm.lock.yaml").write_text("lockfile_version: '1'\n")
+    return folder
+
+
+def test_apply_reports_a_real_folder_where_the_own_skill_link_belongs(
+    bakebook: bakefile.MyBakebook, home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    drifted = home / ".agents" / "skills" / "drafting"
+    drifted.mkdir(parents=True)
+    (drifted / "SKILL.md").write_text("---\nname: drifted\n---\n")
+    claude = home / ".claude" / "skills" / "drafting"
+    claude.parent.mkdir(parents=True)
+    claude.symlink_to(drifted, target_is_directory=True)
+    with patch.object(
+        bakefile.MyBakebook,
+        "_get_own_skills",
+        return_value={OwnSkill("drafting")},
+    ):
+        _apply_fails(bakebook)
+    err = capsys.readouterr().err
+    assert (
+        f"~/.agents/skills/drafting is a real folder, not a link to the Own skill's "
+        f"checkout folder {_own_checkout_folder(home)}"
+    ) in err
+    assert "move or delete it, then rerun `bake apply`" in err
+    assert "grilling" not in err
+
+
+def test_apply_reports_an_own_skill_link_pointing_elsewhere(
+    bakebook: bakefile.MyBakebook, home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    elsewhere = home / "elsewhere" / "drafting"
+    elsewhere.mkdir(parents=True)
+    link = home / ".agents" / "skills" / "drafting"
+    link.symlink_to(elsewhere, target_is_directory=True)
+    claude = home / ".claude" / "skills" / "drafting"
+    claude.parent.mkdir(parents=True)
+    claude.symlink_to(link, target_is_directory=True)
+    with patch.object(
+        bakefile.MyBakebook,
+        "_get_own_skills",
+        return_value={OwnSkill("drafting")},
+    ):
+        _apply_fails(bakebook)
+    err = capsys.readouterr().err
+    assert (
+        f"~/.agents/skills/drafting is a link to {elsewhere.resolve()}, not a link to "
+        f"the Own skill's checkout folder {_own_checkout_folder(home)}"
+    ) in err
+    assert "move or delete it, then rerun `bake apply`" in err
+
+
+def test_an_own_skill_linked_to_its_checkout_folder_passes(
+    bakebook: bakefile.MyBakebook, home: Path, fake_ctx: FakeCtx
+) -> None:
+    folder = _own_checkout(home)
+    link = home / ".agents" / "skills" / "drafting"
+    link.symlink_to(folder, target_is_directory=True)
+    with patch.object(
+        bakefile.MyBakebook,
+        "_get_own_skills",
+        return_value={OwnSkill("drafting")},
+    ):
+        bakebook._apply()
+
+
+def test_an_own_skill_still_fails_on_its_claude_link(
+    bakebook: bakefile.MyBakebook, home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    link = home / ".agents" / "skills" / "drafting"
+    link.symlink_to(_own_checkout(home), target_is_directory=True)
+    copy = home / ".claude" / "skills" / "drafting"
+    copy.mkdir(parents=True)
+    (copy / "SKILL.md").write_text("---\nname: drifted\n---\n")
+    with patch.object(
+        bakefile.MyBakebook,
+        "_get_own_skills",
+        return_value={OwnSkill("drafting")},
+    ):
+        _apply_fails(bakebook)
+    assert "~/.claude/skills/drafting is not a link to ~/.agents/skills/drafting" in (
+        capsys.readouterr().err
+    )
+
+
 def test_a_missing_skill_is_reported_once_not_again_as_its_link(
     bakebook: bakefile.MyBakebook, home: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

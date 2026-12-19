@@ -11,7 +11,7 @@ A path written as private's `src/` is in the `private/` submodule, which mirrors
 
 ## Files read from the repo
 
-- `src/lib` is not linked: scripts and `bake` read it from the repo. It holds the shared env files, the Brewfiles, the Keep lists, `tidy.toml` (the repos roots Tidy reads for Rust pins), `sudo-askpass` (bake runs commands without a terminal, so `brew bundle` gets `SUDO_ASKPASS` and a cask's sudo asks in a dialog; casks also run with `--adopt`), and `macos/*.sh`: one settings script per area, run by Setup and Update when its content changes, with a stamp in `~/.local/state/dotfiles/macos/`.
+- `src/lib` is not linked: scripts and `bake` read it from the repo. It holds the shared env files, the Brewfiles, the Keep lists, `tidy.toml` (the repos roots Tidy reads for Rust pins), `sudo-askpass` (bake runs commands without a terminal, so `brew bundle` gets `SUDO_ASKPASS` and a cask's sudo asks in a dialog; casks also run with `--adopt`), and `macos/*.sh`: one settings script per area, enforced by every Apply.
 - Machine list: `machines.toml` in private's `src/lib/` maps a serial number (Linux: `/etc/machine-id`) to `{ name = "...", roles = [...] }`. Setup asks for the name on an unlisted machine and adds it there; anything that needs the name (the Signing key title) gets it from `_machine_name()`, which fails with "run `bake setup-dev`" when there is none (CI sets `DOTFILES_MACHINE_NAME`). A role adds `Brewfile.<role>` and `keep.<role>.toml` in private's `src/lib/` on that machine only; an unlisted machine gets the base files. `bake lint` checks every role Brewfile and that each role in the list has a file.
 
 ## Partly owned files and skills

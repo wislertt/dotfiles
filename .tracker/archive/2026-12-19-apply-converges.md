@@ -1,0 +1,2 @@
+- **Navigation**: `docs/reference/four-times.md` gains, under the Four times list, the why Apply reruns what it enforces (convergence, drift from outside the repo, no gating on a stamp); `AGENTS.md` "Secrets and bake verbs" gains the same rule as one line.
+- **Read**: docs/reference/four-times.md, docs/agents/debrief.md

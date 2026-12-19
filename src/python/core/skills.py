@@ -240,6 +240,19 @@ def link_for_claude(home: Path, name: str) -> bool:
     return True
 
 
+def own_link_failure(home: Path, name: str, folder: Path) -> str | None:
+    """Why ~/.agents/skills/<name> is not a link to the Own skill's checkout folder, if it is not."""
+    link = home / AGENT_SKILLS / name
+    if link.is_symlink() and link.resolve() == folder.resolve():
+        return None
+    # the assert's is_dir guard reaches here only for a real folder or a symlink elsewhere
+    what = f"a link to {link.resolve()}" if link.is_symlink() else "a real folder"
+    return (
+        f"~/{AGENT_SKILLS / name} is {what}, not a link to the Own skill's checkout "
+        f"folder {folder}; move or delete it, then rerun `bake apply`"
+    )
+
+
 def claude_link_failure(home: Path, name: str) -> str | None:
     """Why ~/.claude/skills/<name> is not a link that resolves to the installed skill, if it is not."""
     link = home / CLAUDE_SKILLS / name

@@ -1,0 +1,3 @@
+- **Stale steering**: `docs/reference/four-times.md` said the Apply assert reports what is missing without saying how to fix it; an Own skill whose `~/.agents/skills` entry is not the checkout link is now the one exception and names its escape.
+- **Automated checks**: a first `bake lint` after writing code can fail on `ruff-format` while it rewrites the tree in place (`uv tool run ruff format --exit-non-zero-on-format .`); the rerun passes.
+- **Read**: `CODING_STANDARDS.md`, `CONTRIBUTING.md`, `docs/agents/debrief.md`, `docs/reference/four-times.md`
