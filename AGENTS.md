@@ -35,6 +35,7 @@ Public dotfiles, linked with mise and driven by `bake`; the `private/` submodule
 - Keep each verb to its job: `bake secret refresh` only refreshes the cache, a fetch function only fetches, and `bake apply` only links, then asserts.
 - Put anything that starts or changes a service in a script in `src/bin/`.
 - Assign every new thing to one of the Four times when it is added, and capture it in that step: Apply (`bake apply`), Setup (`bake setup-dev`), Update (`bake update`) or Use (a linked script or a shell start runs).
+- Apply is a convergence command: what it enforces runs on every Apply, never gated on a changed-detection or run-count stamp; a check too slow for every Apply gets faster, not skipped.
 
 ### Conduct
 

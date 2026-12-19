@@ -1,0 +1,3 @@
+- **Navigation**: `docs/reference/four-times.md` gains, under the Four times list, the why Apply reruns what it enforces (convergence, drift from outside the repo, no gating on a stamp).
+- **Stale steering**: `AGENTS.md` "Secrets and bake verbs" still says "`bake apply` only links, then asserts", which predates Apply running the macOS settings scripts on every Apply.
+- **Read**: docs/reference/four-times.md, docs/agents/debrief.md
