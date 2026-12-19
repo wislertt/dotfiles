@@ -1,0 +1,3 @@
+- **Navigation**: `src/config/zsh/conf.d/20-tools.zsh` no longer exports `GITHUB_TOKEN` at shell start; mise and bake (whose Update runs `mise upgrade`) get a fresh token per call from `_gh_token_run`, since mise alone reads the variable without a `gh auth token` fallback (jactionlint and actions-up fall back on their own).
+- **Stale steering**: `gh auth token` echoes an ambient `GITHUB_TOKEN`/`GH_TOKEN`, so `_gh_token_run` strips both before asking gh; this was also the mechanism by which a stale exported value hid the working gh login.
+- **Read**: docs/agents/debrief.md
