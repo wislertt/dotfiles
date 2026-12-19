@@ -47,7 +47,14 @@ _gh_token_run() {
 mise() {
     case ${1:-} in
         # shell-state subcommands rewrite the shell, so they keep the eval mise's own function gives them
-        deactivate|shell|sh) eval "$(command mise "$@")" ;;
+        deactivate|shell|sh)
+            # help text is not zsh code: with a help flag, fall through to the binary, as mise's own function does
+            if [[ ! " $* " =~ " -h " ]] && [[ ! " $* " =~ " --help " ]]; then
+                eval "$(command mise "$@")"
+            else
+                command mise "$@"
+            fi
+            ;;
         *) _gh_token_run command mise "$@" ;;
     esac
 }
