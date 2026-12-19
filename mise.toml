@@ -35,6 +35,10 @@ source = "src/merge/.claude/settings.json"
 mode = "symlink"
 source = "."
 
+[settings]
+# bakefile reaches mise.lock the same morning it publishes, before mise's default 24h release-age allows a resolve
+minimum_release_age_excludes = ["pipx:bakefile"]
+
 [settings.dotfiles]
 root = "."
 
