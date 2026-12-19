@@ -490,7 +490,7 @@ provenance = "github-attestations"
 
 [[tools."npm:actions-up"]]
 version = "2.1.0"
-aube = { path = ".mise/locks/npm-actions-up/2.1.0", digest = "sha256:d8e6ff044fc3776cad054bac627fed1c647b985d64059cac013fff048edd62f4" }
+aube = { path = ".mise/locks/npm-actions-up/2.1.0", digest = "sha256:f2e2cb730cf3bd3a9dd7805f0a2716759c029a6e0681df15f1cc8a8aeecbb708" }
 backend = "npm:actions-up"
 specifiers = ["latest"]
 
@@ -499,7 +499,7 @@ repository = "github.com/azat-io/actions-up"
 
 [[tools."npm:oxfmt"]]
 version = "0.83.0"
-aube = { path = ".mise/locks/npm-oxfmt/0.83.0", digest = "sha256:a63ca6efd89397d7f8a964208cff5f614f808028ee0da18c24992ecf2e89f8c8" }
+aube = { path = ".mise/locks/npm-oxfmt/0.83.0", digest = "sha256:1bc46e1d5ff8038ba265c18c8160d12397168d4f7ea6411f0ee5db32b7c1d3b9" }
 backend = "npm:oxfmt"
 specifiers = ["latest"]
 
