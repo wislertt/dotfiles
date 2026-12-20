@@ -172,7 +172,7 @@ def drift(apm_home: Path, declared: set[Skill]) -> str | None:
 
 
 def deployed_skills(lock: Path) -> set[str]:
-    """Names of the skill folders the lock deploys to ~/.agents/skills; none without a lock."""
+    """Names of the skill folders the lock deploys to the skill library; none without a lock."""
     if not lock.is_file():
         return set()
     deps = (yaml.safe_load(lock.read_text()) or {}).get("dependencies") or []
@@ -189,6 +189,28 @@ def deployed_skills(lock: Path) -> set[str]:
 def _state_dir() -> Path:
     state = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local/state")
     return Path(state) / "dotfiles"
+
+
+def library_home() -> Path:
+    """The HOME apm installs under, so its `.agents/skills` is the skill library, a folder no agent host scans."""
+    data = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local/share")
+    return Path(data) / "dotfiles" / "skill-library"
+
+
+def apm_command(lib_home: Path, *args: str) -> list[str]:
+    """Runs apm with HOME at the library home: apm deploys only to `$HOME/<target>`."""
+    config = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+    # mise resolves apm under the real HOME; env then moves only apm's (git keeps its config)
+    return [
+        "mise",
+        "exec",
+        "--",
+        "env",
+        f"HOME={lib_home}",
+        f"XDG_CONFIG_HOME={config}",
+        "apm",
+        *args,
+    ]
 
 
 def disposable_apm_home() -> Path:
@@ -209,22 +231,88 @@ def write_deployed(record: Path, names: set[str]) -> None:
     record.write_text("".join(f"{name}\n" for name in sorted(names)))
 
 
-def remove_dropped(home: Path, previous: set[str], current: set[str]) -> list[str]:
-    """Deletes each skill folder the previous install deployed and the current one doesn't, with its Claude link."""
+def _remove(entry: Path) -> None:
+    if entry.is_symlink() or entry.is_file():
+        entry.unlink()
+    elif entry.is_dir():
+        shutil.rmtree(entry)
+
+
+def _links_to(link: Path, target: Path) -> bool:
+    return link.is_symlink() and link.readlink() == Path(
+        os.path.relpath(target, link.parent)
+    )
+
+
+def remove_dropped(
+    home: Path,
+    lib_home: Path,
+    previous: set[str],
+    current: set[str],
+    own: Iterable[str] = (),
+) -> list[str]:
+    """Deletes each skill the current install dropped: its library folder and the links to it."""
     dropped = sorted(previous - current)
+    keep_real = set(own)
     for name in dropped:
-        folder = home / AGENT_SKILLS / name
-        if folder.is_symlink() or folder.is_file():
-            folder.unlink()
-        elif folder.is_dir():
-            shutil.rmtree(folder)
-        link = home / CLAUDE_SKILLS / name
-        # only the link Apply made; anything else there is not ours
-        if link.is_symlink() and link.readlink() == Path(
-            os.path.relpath(folder, link.parent)
+        _remove(lib_home / AGENT_SKILLS / name)
+        agent = home / AGENT_SKILLS / name
+        # a real folder there is an install's copy from before the library, but under an Own name maybe the only copy
+        if _links_to(agent, lib_home / AGENT_SKILLS / name) or (
+            name not in keep_real and agent.is_dir() and not agent.is_symlink()
         ):
-            link.unlink()
+            _remove(agent)
+        # only the link Apply made; anything else there is not ours
+        if _links_to(home / CLAUDE_SKILLS / name, agent):
+            (home / CLAUDE_SKILLS / name).unlink()
     return dropped
+
+
+def move_into_library(home: Path, lib_home: Path, names: Iterable[str]) -> list[str]:
+    """Deletes the copy an install made straight into ~/.agents/skills once the library holds the skill, so Apply can link it."""
+    moved = []
+    for name in sorted(names):
+        old = home / AGENT_SKILLS / name
+        if (
+            old.is_dir()
+            and not old.is_symlink()
+            and (lib_home / AGENT_SKILLS / name).is_dir()
+        ):
+            shutil.rmtree(old)
+            moved.append(name)
+    return moved
+
+
+def link_from_library(home: Path, lib_home: Path, name: str) -> bool:
+    """Links ~/.agents/skills/<name> into the library; False when something else is there."""
+    link = home / AGENT_SKILLS / name
+    entry = lib_home / AGENT_SKILLS / name
+    target = Path(os.path.relpath(entry, link.parent))
+    if link.is_symlink() and link.readlink() == target:
+        return True
+    # an Own skill's link straight to its checkout, from before the library
+    if link.is_symlink() and link.exists() and link.resolve() == entry.resolve():
+        link.unlink()
+    if link.is_symlink() or link.exists():
+        return False
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(target, target_is_directory=True)
+    return True
+
+
+def link_tool_into_library(home: Path, lib_home: Path, name: str) -> None:
+    """Links the library's <name> to its tool's folder in ~/.agents/skills while that folder exists."""
+    folder = home / AGENT_SKILLS / name
+    link = lib_home / AGENT_SKILLS / name
+    target = Path(os.path.relpath(folder, link.parent))
+    if not folder.is_dir() or folder.is_symlink():
+        if link.is_symlink() and link.readlink() == target:
+            link.unlink()
+        return
+    if link.is_symlink() or link.exists():
+        return
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(target, target_is_directory=True)
 
 
 def link_for_claude(home: Path, name: str) -> bool:
@@ -240,17 +328,27 @@ def link_for_claude(home: Path, name: str) -> bool:
     return True
 
 
-def own_link_failure(home: Path, name: str, folder: Path) -> str | None:
-    """Why ~/.agents/skills/<name> is not a link to the Own skill's checkout folder, if it is not."""
-    link = home / AGENT_SKILLS / name
+def own_link_failure(home: Path, lib_home: Path, name: str, folder: Path) -> str | None:
+    """Why the library's <name> is not a link to the Own skill's checkout folder, if it is not."""
+    link = lib_home / AGENT_SKILLS / name
     if link.is_symlink() and link.resolve() == folder.resolve():
         return None
     # the assert's is_dir guard reaches here only for a real folder or a symlink elsewhere
     what = f"a link to {link.resolve()}" if link.is_symlink() else "a real folder"
     return (
-        f"~/{AGENT_SKILLS / name} is {what}, not a link to the Own skill's checkout "
+        f"{shown(link, home)} is {what}, not a link to the Own skill's checkout "
         f"folder {folder}; move or delete it, then rerun `bake apply`"
     )
+
+
+def agent_link_failure(home: Path, lib_home: Path, name: str) -> str | None:
+    """Why ~/.agents/skills/<name> is not a link into the skill library, if it is not."""
+    link = home / AGENT_SKILLS / name
+    entry = lib_home / AGENT_SKILLS / name
+    # a real folder there is a second copy agents read instead of the library's
+    if not link.is_symlink() or link.resolve() != entry.resolve():
+        return f"~/{AGENT_SKILLS / name} is not a link to {shown(entry, home)}"
+    return None
 
 
 def claude_link_failure(home: Path, name: str) -> str | None:
@@ -268,24 +366,28 @@ def claude_link_failure(home: Path, name: str) -> str | None:
 
 
 def orphan_links(
-    home: Path, known: set[str], tool_owned: Iterable[str] = ()
+    home: Path, lib_home: Path, known: set[str], tool_owned: Iterable[str] = ()
 ) -> list[Path]:
-    """Skill links that are broken in either folder, or in ~/.claude/skills name an undeclared skill; never a tool's."""
+    """Skill links that are broken in any skills folder, or in ~/.claude/skills or the library name an undeclared skill; never a tool's."""
     owned = set(tool_owned)
     return [
         entry
-        for where in (AGENT_SKILLS, CLAUDE_SKILLS)
-        if (home / where).is_dir()
-        for entry in sorted((home / where).iterdir())
+        for folder, strict in (
+            (home / AGENT_SKILLS, False),
+            (home / CLAUDE_SKILLS, True),
+            (lib_home / AGENT_SKILLS, True),
+        )
+        if folder.is_dir()
+        for entry in sorted(folder.iterdir())
         if entry.name not in owned
         and entry.is_symlink()
-        and (not entry.exists() or (where == CLAUDE_SKILLS and entry.name not in known))
+        and (not entry.exists() or (strict and entry.name not in known))
     ]
 
 
-def link_own(home: Path, name: str, folder: Path) -> bool:
-    """Links ~/.agents/skills/<name> to the Own skill's folder in the checkout; False when something else is there."""
-    link = home / AGENT_SKILLS / name
+def link_own(lib_home: Path, name: str, folder: Path) -> bool:
+    """Links the library's <name> to the Own skill's folder in the checkout; False when something else is there."""
+    link = lib_home / AGENT_SKILLS / name
     if link.is_symlink() and link.readlink() == folder:
         return True
     if link.is_symlink() or link.exists():
@@ -308,12 +410,14 @@ def _text(path: Path) -> str:
         return f"binary file sha256:{hashlib.sha256(data).hexdigest()}\n"
 
 
-def snapshot(home: Path, apm_home: Path, names: Iterable[str]) -> dict[str, str]:
-    """The lock and every file of these skills in ~/.agents/skills, by displayed path, to diff across an update."""
+def snapshot(
+    home: Path, lib_home: Path, apm_home: Path, names: Iterable[str]
+) -> dict[str, str]:
+    """The lock and every file of these skills in the library, by displayed path, to diff across an update."""
     files = [apm_home / LOCK_FILE] + [
         f
         for name in names
-        if (folder := home / AGENT_SKILLS / name).is_dir()
+        if (folder := lib_home / AGENT_SKILLS / name).is_dir()
         for f in folder.rglob("*")
         if f.is_file()
     ]
