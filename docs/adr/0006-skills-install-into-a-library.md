@@ -1,6 +1,6 @@
 # Global skills install into a library no agent scans
 
-Status: Proposed. Supersedes ADR 0004's link target.
+Supersedes ADR 0004's link target.
 
 Setup installs every Upstream skill into the skill library, `$XDG_DATA_HOME/dotfiles/skill-library/.agents/skills` (default under `~/.local/share`), and Apply links each Own skill there from the private checkout. ADR 0004's rule is unchanged (an Own skill is declared by name and linked, never installed); only its link target moves from `~/.agents/skills` to the library. Apply then links each library skill into `~/.agents/skills` and on to `~/.claude/skills`, so every agent still sees every Global skill.
 
