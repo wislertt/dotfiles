@@ -23,7 +23,7 @@ Run with `bake tidy`, on demand and not one of the four times. Removes every Str
 _Avoid_: Clean (`bake clean` is for files in the repo), prune, dedupe
 
 **Stray**:
-Something installed on the machine that no declaration accounts for: not in a mise config, not in a Brewfile, and not on a keep list. A copy of a declared mise tool elsewhere on `PATH` (a Homebrew `jq` after `jq` moved to `mise.toml`) is one kind of Stray; system directories, mise shims and project virtualenvs are not. So is a GitHub signing key that has expired or never expires, other than this machine's own, any SSH key on the GitHub account (git uses HTTPS), and a numbered or dated Rust toolchain that no repo under the repos roots in `src/lib/tidy.toml` pins (the `stable`, `beta` and `nightly` channels never are). In the skills folders (the Skill library, `~/.agents/skills` and `~/.claude/skills`), a broken link, or a library or `~/.claude/skills` link that names an undeclared skill (`skill-link`), an undeclared folder (`skill`) and a leftover `~/.apm` are Strays.
+Something installed on the machine that no declaration accounts for: not in a mise config, not in a Brewfile, and not on a keep list. A copy of a declared mise tool elsewhere on `PATH` (a Homebrew `jq` after `jq` moved to `mise.toml`) is one kind of Stray; system directories, mise shims and project virtualenvs are not. So is a GitHub signing key that has expired or never expires, other than this machine's own, any SSH key on the GitHub account (git uses HTTPS), and a numbered or dated Rust toolchain that no repo under the repos roots in `src/lib/tidy.toml` pins (the `stable`, `beta` and `nightly` channels never are). In the skills folders (the Skill library, `~/.agents/skills` and `~/.claude/skills`), a broken link, a library or `~/.claude/skills` link that names an undeclared skill, or a user-level link Apply made for a skill outside the Placement manifest's `user` group (`skill-link`), an undeclared folder (`skill`) and a leftover `~/.apm` are Strays.
 _Avoid_: Orphan, leftover, junk
 
 **Keep list**:
@@ -103,8 +103,12 @@ A skill useful in any repo, so it is installed in the Skill library once per mac
 _Avoid_: User skill, personal skill
 
 **Skill library**:
-The folder that holds every Global skill and that no agent host scans: `$XDG_DATA_HOME/dotfiles/skill-library/.agents/skills` (default under `~/.local/share`). Setup installs Upstream skills into it, and Apply links Own skills into it from the private checkout and Tool skills from where their tool installs them. Agents see a library skill only through a link: Apply links each one into `~/.agents/skills` and on to `~/.claude/skills` (ADR 0006).
+The folder that holds every Global skill and that no agent host scans: `$XDG_DATA_HOME/dotfiles/skill-library/.agents/skills` (default under `~/.local/share`). Setup installs Upstream skills into it, and Apply links Own skills into it from the private checkout and Tool skills from where their tool installs them. Agents see a library skill only through a link: Apply links each skill in the Placement manifest's `user` group into `~/.agents/skills` and on to `~/.claude/skills` (ADR 0006).
 _Avoid_: Skill store, skill cache
+
+**Placement manifest**:
+agent-home's plain file that assigns each Global skill to the groups that use it. Apply links only its `user` group at user level and removes the user-level links of every other library skill; the private companion names its path. With no path named, Apply links every library skill; with the file missing, none, and it warns.
+_Avoid_: Skill manifest (that is the install list), levels
 
 **Repo skill**:
 A skill tied to a stack, tool or domain that only some repos have, so each repo that needs it declares it and installs it.

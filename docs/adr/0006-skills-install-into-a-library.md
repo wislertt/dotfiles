@@ -18,3 +18,7 @@ Alternatives rejected:
 
 - A folder under `~/.agents`: Codex reads `~/.agents/skills` only, but the Agent Skills convention may widen, and an XDG data folder is where installed data belongs.
 - Symlinking the whole library in place of `~/.agents/skills`: Orca writes its own skills there, and ticket 04 needs per-skill links to shrink user level to the manifest's group.
+
+## Amendment: user level holds only the user group
+
+Apply now links into `~/.agents/skills` (and on to `~/.claude/skills`) only the skills in the `user` group of agent-home's placement manifest, whose path the private companion names, and removes the user-level links Apply made for every other library skill; the library entries and the skills' sources stay. The Assert checks the user-level links of the user group only, and fails on anything at user level under the name of a skill outside it. With the manifest missing (agent-home not cloned yet), Apply links no skill at user level and warns once; with no path named (the public repo alone), it links every library skill as before. Orca's Tool skills stay at user level, where Orca links them itself. Reverting this amendment's commit and running `bake apply` brings every skill back to user level.

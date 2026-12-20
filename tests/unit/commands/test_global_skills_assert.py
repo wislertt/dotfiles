@@ -42,6 +42,7 @@ def home(
             bakefile.MyBakebook, "_get_global_skills", return_value={GRILLING, TDD}
         ),
         patch.object(bakefile.MyBakebook, "_get_own_skills", return_value=set()),
+        patch.object(bakefile.MyBakebook, "_placement_manifest", return_value=None),
     ):
         yield home
 
@@ -339,3 +340,34 @@ def test_a_package_is_checked_by_each_skill_its_lock_deploys(
     err = capsys.readouterr().err
     assert f"skill teach {MISSING}" in err
     assert "skill skills" not in err
+
+
+@pytest.fixture
+def grilling_for_the_user(home: Path) -> Iterator[Path]:
+    manifest = home / "agent-home" / "placement-manifest"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text("[skills]\ngrilling user\ntdd coo-main\n")
+    with patch.object(
+        bakefile.MyBakebook, "_placement_manifest", return_value=manifest
+    ):
+        yield home
+
+
+def test_a_skill_outside_the_user_group_passes_with_no_user_level_link(
+    bakebook: bakefile.MyBakebook, grilling_for_the_user: Path
+) -> None:
+    bakebook._apply()
+    assert not (grilling_for_the_user / ".agents/skills/tdd").exists()
+
+
+def test_apply_reports_a_real_folder_at_user_level_for_a_skill_outside_the_user_group(
+    bakebook: bakefile.MyBakebook,
+    grilling_for_the_user: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    copy = grilling_for_the_user / ".claude" / "skills" / "tdd"
+    copy.mkdir(parents=True)
+    _apply_fails(bakebook)
+    err = capsys.readouterr().err
+    assert "~/.claude/skills/tdd is at user level, outside the user group" in err
+    assert "grilling" not in err
