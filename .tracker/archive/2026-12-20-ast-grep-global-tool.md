@@ -1,0 +1,3 @@
+- **Automated checks**: in a new Orca worktree, `bake lint` fails `pending-migrations` and `jactionlint` on an untrusted `mise.toml`; setting `MISE_TRUSTED_CONFIG_PATHS` to the worktree path for the run passes them without writing mise's trust state.
+- **Automated checks**: `bake lint` (21 passed, 1 not run) and `bake test` (497 passed) both pass with the worktree's `private/` submodule left uninitialized.
+- **Read**: `AGENTS.md`, `CODING_STANDARDS.md`, `docs/reference/layout.md`, `docs/agents/debrief.md`
