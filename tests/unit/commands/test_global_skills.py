@@ -787,6 +787,7 @@ def test_setup_keeps_a_real_folder_under_an_own_skills_name_and_warns(
     assert (home / ".agents/skills/drafting/SKILL.md").is_file()
     warned = " ".join(c.args[0] for c in console.warning.call_args_list)
     assert "Kept ~/.agents/skills/drafting" in warned
+    assert "Removed skill drafting" not in warned
 
 
 def test_setup_never_removes_a_tool_skill_the_lock_once_deployed(

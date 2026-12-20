@@ -78,14 +78,16 @@ class GlobalSkillsMixin(MachineMixin):
             and not (name in own and not self._installed_copy(name))
         }
         for name in skills.remove_dropped(home, lib_home, previous, current, own):
-            console.warning(
-                f"Removed skill {name}: no longer in the Global skills lock"
-            )
             folder = home / skills.AGENT_SKILLS / name
             if name in own and folder.is_dir() and not folder.is_symlink():
                 console.warning(
-                    f"Kept ~/{skills.AGENT_SKILLS / name}: a real folder under an Own skill's name "
-                    "may be its only copy; move or delete it, then rerun `bake apply`"
+                    f"Kept ~/{skills.AGENT_SKILLS / name}: dropped from the Global skills lock, "
+                    "but a real folder under an Own skill's name may be its only copy; "
+                    "move or delete it, then rerun `bake apply`"
+                )
+            else:
+                console.warning(
+                    f"Removed skill {name}: no longer in the Global skills lock"
                 )
         if moved := skills.move_into_library(home, lib_home, previous & current):
             console.info(
