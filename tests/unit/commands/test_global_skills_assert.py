@@ -371,3 +371,17 @@ def test_apply_reports_a_real_folder_at_user_level_for_a_skill_outside_the_user_
     err = capsys.readouterr().err
     assert "~/.claude/skills/tdd is at user level, outside the user group" in err
     assert "grilling" not in err
+
+
+def test_a_placement_manifest_with_no_skills_section_skips_the_user_level_checks(
+    bakebook: bakefile.MyBakebook, home: Path
+) -> None:
+    bakebook._apply()
+    manifest = home / "agent-home" / "placement-manifest"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text("[mcp]\n")
+    with patch.object(
+        bakefile.MyBakebook, "_placement_manifest", return_value=manifest
+    ):
+        bakebook._apply()
+    assert (home / ".claude/skills/tdd").is_symlink()

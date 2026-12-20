@@ -1063,19 +1063,40 @@ def test_apply_never_removes_a_real_folder_under_a_skill_outside_the_user_group(
 def test_with_the_placement_manifest_missing_apply_links_no_skill_and_warns_once(
     bakebook: bakefile.MyBakebook, home: Path, placed: Path
 ) -> None:
-    _install(home, "grilling")
+    (_library(home) / "grilling").mkdir(parents=True)
     placed.unlink()
     with patch.object(global_skills, "console") as console:
         bakebook._apply()
-    assert _skill_entries(home, ".agents/skills") == []
-    assert _skill_entries(home, ".claude/skills") == []
+    assert not (home / ".agents/skills/grilling").is_symlink()
+    assert not (home / ".claude/skills/grilling").is_symlink()
     warned = [c.args[0] for c in console.warning.call_args_list]
     assert warned == [
         (
-            "Linking no skill at user level: the placement manifest "
+            "Linking no skill at user level and removing none: the placement manifest "
             "~/agent-home/placement-manifest is missing"
         )
     ]
+
+
+@pytest.mark.parametrize("text", ["", "[mcp]\nplaywright user -- npx x\n"])
+def test_with_a_placement_manifest_lacking_a_skills_section_apply_removes_no_link_and_warns_once(
+    bakebook: bakefile.MyBakebook, home: Path, placed: Path, text: str
+) -> None:
+    for name in ("grilling", "tidy"):
+        _install(home, name)
+    placed.write_text(text)
+    with patch.object(global_skills, "console") as console:
+        bakebook._apply()
+    assert _skill_entries(home, ".agents/skills") == ["grilling", "tidy"]
+    assert _skill_entries(home, ".claude/skills") == ["grilling", "tidy"]
+    warned = [c.args[0] for c in console.warning.call_args_list]
+    assert warned == [
+        (
+            "Linking no skill at user level and removing none: the placement manifest "
+            "~/agent-home/placement-manifest is unreadable or has no [skills] section"
+        )
+    ]
+    assert bakebook._skill_strays(set()) == []
 
 
 def test_apply_warns_about_a_user_group_skill_no_one_declares_but_not_a_tool_skill(
@@ -1107,3 +1128,24 @@ def test_tidy_names_a_user_level_link_outside_the_user_group(
         ("skill-link", "tidy"),
         ("skill-link", "tidy"),
     ]
+
+
+def test_a_tool_skill_declared_by_name_keeps_its_user_level_link(
+    bakebook: bakefile.MyBakebook, home: Path, placed: Path
+) -> None:
+    del placed
+    _install(home, "orca-cli")
+    with patch.object(bakefile.MyBakebook, "_get_tool_skills", return_value={ORCA_CLI}):
+        assert bakebook._unplaced_links({"grilling", "orca-cli"}) == []
+
+
+def test_apply_leaves_a_hand_made_link_to_a_library_skill_outside_the_user_group(
+    bakebook: bakefile.MyBakebook, home: Path, placed: Path
+) -> None:
+    del placed
+    (_library(home) / "tidy").mkdir(parents=True)
+    hand_made = home / ".agents/skills/tidy"
+    hand_made.parent.mkdir(parents=True)
+    hand_made.symlink_to(_library(home) / "tidy", target_is_directory=True)
+    bakebook._apply()
+    assert hand_made.is_symlink()

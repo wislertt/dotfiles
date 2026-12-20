@@ -107,7 +107,7 @@ The folder that holds every Global skill and that no agent host scans: `$XDG_DAT
 _Avoid_: Skill store, skill cache
 
 **Placement manifest**:
-agent-home's plain file that assigns each Global skill to the groups that use it. Apply links only its `user` group at user level and removes the user-level links of every other library skill; the private companion names its path. With no path named, Apply links every library skill; with the file missing, none, and it warns.
+agent-home's plain file that assigns each Global skill to the groups that use it. Apply links only its `user` group at user level and removes the user-level links of every other library skill; the private companion names its path. With no path named, Apply links every library skill; with the file missing, unreadable or without a `[skills]` section, none, it removes none, and it warns. A `[skills]` section with no `user` line is an empty group.
 _Avoid_: Skill manifest (that is the install list), levels
 
 **Repo skill**:

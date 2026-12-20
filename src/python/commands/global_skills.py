@@ -170,7 +170,7 @@ class GlobalSkillsMixin(MachineMixin):
         names = sorted(
             self._installed_skill_names(self._apm_home()) | {s.name for s in own}
         )
-        user = self._user_skills(set(names), warn=True)
+        user = self._user_skills(set(names), warn=True) or set()
         earlier = skills.read_deployed(skills.deployed_record())
         not_moved = []
         for name in names:
@@ -195,18 +195,25 @@ class GlobalSkillsMixin(MachineMixin):
                 )
         self._remove_orphan_skill_links()
 
-    def _user_skills(self, declared: set[str], *, warn: bool = False) -> set[str]:
-        """The declared skills linked at user level: none while the placement manifest is missing."""
+    def _user_skills(
+        self, declared: set[str], *, warn: bool = False
+    ) -> set[str] | None:
+        """The declared skills linked at user level; None while the placement manifest is missing or invalid, when Apply links none and removes none."""
         if (manifest := self._placement_manifest()) is None:
             return declared
         group = skills.user_group(manifest)
         if group is None:
             if warn:
-                console.warning(
-                    f"Linking no skill at user level: the placement manifest "
-                    f"{skills.shown(manifest, Path.home())} is missing"
+                why = (
+                    "is missing"
+                    if not manifest.exists()
+                    else "is unreadable or has no [skills] section"
                 )
-            return set()
+                console.warning(
+                    "Linking no skill at user level and removing none: the placement manifest "
+                    f"{skills.shown(manifest, Path.home())} {why}"
+                )
+            return None
         # Orca links its own skills at user level
         tool_owned = {s.name for s in self._get_tool_skills()}
         if warn and (unknown := sorted(group - declared - tool_owned)):
@@ -252,9 +259,13 @@ class GlobalSkillsMixin(MachineMixin):
             )
 
     def _unplaced_links(self, declared: set[str]) -> list[Path]:
-        """User-level links of declared skills outside the placement manifest's user group."""
+        """User-level links of declared skills outside the placement manifest's user group; none while it is missing or invalid."""
+        if (user := self._user_skills(declared)) is None:
+            return []
+        tool_owned = {s.name for s in self._get_tool_skills()}
+        own = {s.name: self._own_folder(s.name) for s in self._get_own_skills()}
         return skills.unplaced_links(
-            Path.home(), skills.library_home(), declared - self._user_skills(declared)
+            Path.home(), skills.library_home(), declared - user - tool_owned, own
         )
 
     def _get_lint_steps(self, **options: object) -> LintSteps:
@@ -327,7 +338,11 @@ class GlobalSkillsMixin(MachineMixin):
                     f"skill {name} is missing from the skill library {skills.shown(library, home)}"
                 )
             elif failure := self._skill_link_failure(
-                home, lib_home, name, own.get(name), at_user_level=name in user
+                home,
+                lib_home,
+                name,
+                own.get(name),
+                at_user_level=None if user is None else name in user,
             ):
                 failures.append(failure)
         if self._get_global_skills():
@@ -341,12 +356,15 @@ class GlobalSkillsMixin(MachineMixin):
         name: str,
         own_folder: Path | None,
         *,
-        at_user_level: bool,
+        at_user_level: bool | None,
     ) -> str | None:
         if own_folder and (
             failure := skills.own_link_failure(home, lib_home, name, own_folder)
         ):
             return failure
+        # the placement manifest is missing or invalid, so Apply left user level as it was
+        if at_user_level is None:
+            return None
         if not at_user_level:
             return skills.outside_user_group_failure(home, name)
         if failure := skills.agent_link_failure(home, lib_home, name):
