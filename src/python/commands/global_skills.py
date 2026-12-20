@@ -284,18 +284,24 @@ class GlobalSkillsMixin(MachineMixin):
                 failures.append(
                     f"skill {name} is missing from the skill library {skills.shown(library, home)}"
                 )
-            elif (
-                name in own
-                and (
-                    failure := skills.own_link_failure(home, lib_home, name, own[name])
-                )
-                or (failure := skills.agent_link_failure(home, lib_home, name))
-                or (failure := skills.claude_link_failure(home, name))
+            elif failure := self._skill_link_failure(
+                home, lib_home, name, own.get(name)
             ):
                 failures.append(failure)
         if self._get_global_skills():
             failures += self._global_skills_audit_failures()
         return failures
+
+    def _skill_link_failure(
+        self, home: Path, lib_home: Path, name: str, own_folder: Path | None
+    ) -> str | None:
+        if own_folder and (
+            failure := skills.own_link_failure(home, lib_home, name, own_folder)
+        ):
+            return failure
+        if failure := skills.agent_link_failure(home, lib_home, name):
+            return failure
+        return skills.claude_link_failure(home, name)
 
     def _global_skills_audit_failures(self) -> list[str]:
         apm_home = self._apm_home()
