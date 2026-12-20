@@ -1,0 +1,3 @@
+- **Tool economy**: `bake test` honours `PYTEST_ADDOPTS="--basetemp=<dir>"`, which puts every throwaway home the suite makes under a chosen folder.
+- **Stale steering**: the legacy Own skill link at user level is the absolute checkout path `link_own` wrote before the library (`git show cabc3b8^:src/python/core/skills.py`), so `skills.unplaced_links` matches it by `readlink()`, not `resolve()`, which a hand-made link to the library also satisfies.
+- **Read**: `AGENTS.md`, `CODING_STANDARDS.md`, `docs/agents/debrief.md`
