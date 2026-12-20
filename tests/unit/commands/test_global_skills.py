@@ -775,6 +775,20 @@ def test_setup_does_not_remove_an_own_link_as_a_dropped_skill(
     assert "Removed skill drafting" not in warned
 
 
+def test_setup_keeps_a_real_folder_under_an_own_skills_name_and_warns(
+    bakebook: bakefile.MyBakebook, private_apm: Path, home: Path, declared: None
+) -> None:
+    _commit(private_apm, CURRENT, [_deployed(GRILLING_LOCKED, "grilling")])
+    # possibly the only copy of the Own skill, made by hand
+    _install_before_the_library(home, "drafting")
+    skills.write_deployed(skills.deployed_record(), {"grilling", "drafting"})
+    with patch.object(global_skills, "console") as console:
+        _setup(bakebook)
+    assert (home / ".agents/skills/drafting/SKILL.md").is_file()
+    warned = " ".join(c.args[0] for c in console.warning.call_args_list)
+    assert "Kept ~/.agents/skills/drafting" in warned
+
+
 def test_setup_never_removes_a_tool_skill_the_lock_once_deployed(
     bakebook: bakefile.MyBakebook, private_apm: Path, tool_skills: Path
 ) -> None:

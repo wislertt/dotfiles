@@ -245,16 +245,21 @@ def _links_to(link: Path, target: Path) -> bool:
 
 
 def remove_dropped(
-    home: Path, lib_home: Path, previous: set[str], current: set[str]
+    home: Path,
+    lib_home: Path,
+    previous: set[str],
+    current: set[str],
+    own: Iterable[str] = (),
 ) -> list[str]:
-    """Deletes each skill the previous install deployed and the current one doesn't: its library folder and the links to it."""
+    """Deletes each skill the current install dropped: its library folder and the links to it."""
     dropped = sorted(previous - current)
+    keep_real = set(own)
     for name in dropped:
         _remove(lib_home / AGENT_SKILLS / name)
         agent = home / AGENT_SKILLS / name
-        # a real folder there is the copy an install made before the library
+        # a real folder there is an install's copy from before the library, but under an Own name maybe the only copy
         if _links_to(agent, lib_home / AGENT_SKILLS / name) or (
-            agent.is_dir() and not agent.is_symlink()
+            name not in keep_real and agent.is_dir() and not agent.is_symlink()
         ):
             _remove(agent)
         # only the link Apply made; anything else there is not ours
@@ -296,7 +301,7 @@ def link_from_library(home: Path, lib_home: Path, name: str) -> bool:
 
 
 def link_tool_into_library(home: Path, lib_home: Path, name: str) -> None:
-    """Links the library's <name> to the folder its tool installs in ~/.agents/skills, and drops that link once the tool's folder is gone."""
+    """Links the library's <name> to its tool's folder in ~/.agents/skills while that folder exists."""
     folder = home / AGENT_SKILLS / name
     link = lib_home / AGENT_SKILLS / name
     target = Path(os.path.relpath(folder, link.parent))
