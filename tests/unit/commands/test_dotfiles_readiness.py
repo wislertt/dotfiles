@@ -13,7 +13,7 @@ from tests.unit.conftest import FakeVault
 @pytest.fixture(autouse=True)
 def no_global_skills() -> Iterator[None]:
     """Keeps these secret checks off the real HOME; the skills Assert has its own tests."""
-    with patch.object(bakefile.MyBakebook, "_get_global_skills", return_value=set()):
+    with patch.object(bakefile.MyBakebook, "_global_skills_failures", return_value=[]):
         yield
 
 

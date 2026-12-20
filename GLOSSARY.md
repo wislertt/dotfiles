@@ -15,7 +15,7 @@ Run with `bake setup-dev`. The ritual that prepares a machine: installs what is 
 _Avoid_: Install, provision, init, bootstrap
 
 **Update**:
-Run with `bake update`, on demand. The ritual that upgrades what is already installed (tools, macOS apps). Setup installs, Update upgrades, and Apply does neither. Apply never removes; Setup removes only a Global skill its previous install deployed and the lock no longer does; Update removes only old versions and caches it replaced.
+Run with `bake update`, on demand. The ritual that upgrades what is already installed (tools, macOS apps). Setup installs, Update upgrades, and Apply does neither. Apply never removes; Setup removes only a Global skill its previous install deployed and the lock no longer does (with its links), and an earlier install's copy in `~/.agents/skills` once the skill library holds it; Update removes only old versions and caches it replaced.
 _Avoid_: Upgrade, refresh (Refresh is for secrets)
 
 **Tidy**:
@@ -23,7 +23,7 @@ Run with `bake tidy`, on demand and not one of the four times. Removes every Str
 _Avoid_: Clean (`bake clean` is for files in the repo), prune, dedupe
 
 **Stray**:
-Something installed on the machine that no declaration accounts for: not in a mise config, not in a Brewfile, and not on a keep list. A copy of a declared mise tool elsewhere on `PATH` (a Homebrew `jq` after `jq` moved to `mise.toml`) is one kind of Stray; system directories, mise shims and project virtualenvs are not. So is a GitHub signing key that has expired or never expires, other than this machine's own, any SSH key on the GitHub account (git uses HTTPS), and a numbered or dated Rust toolchain that no repo under the repos roots in `src/lib/tidy.toml` pins (the `stable`, `beta` and `nightly` channels never are). In the skills folders, a broken link, or a `~/.claude/skills` link that names an undeclared skill (`skill-link`), an undeclared folder (`skill`) and a leftover `~/.apm` are Strays.
+Something installed on the machine that no declaration accounts for: not in a mise config, not in a Brewfile, and not on a keep list. A copy of a declared mise tool elsewhere on `PATH` (a Homebrew `jq` after `jq` moved to `mise.toml`) is one kind of Stray; system directories, mise shims and project virtualenvs are not. So is a GitHub signing key that has expired or never expires, other than this machine's own, any SSH key on the GitHub account (git uses HTTPS), and a numbered or dated Rust toolchain that no repo under the repos roots in `src/lib/tidy.toml` pins (the `stable`, `beta` and `nightly` channels never are). In the skills folders (the Skill library, `~/.agents/skills` and `~/.claude/skills`), a broken link, or a library or `~/.claude/skills` link that names an undeclared skill (`skill-link`), an undeclared folder (`skill`) and a leftover `~/.apm` are Strays.
 _Avoid_: Orphan, leftover, junk
 
 **Keep list**:
@@ -87,7 +87,7 @@ _Avoid_: GPG key (ambiguous with keys added by hand), rotation (renewal keeps th
 ### Skills
 
 **Own skill**:
-A skill the owner of these dotfiles wrote, or started from someone else's and now edits by hand; nothing tracks the original. Every Own skill is private: it lives in the private companion repo's `src/skills/<name>`. As a Global skill it is declared by name, never installed: Apply links it from the private checkout, so an edit takes effect at once and the submodule commit pins it. Another repo that declares it as a Repo skill installs it from the companion like an Upstream skill.
+A skill the owner of these dotfiles wrote, or started from someone else's and now edits by hand; nothing tracks the original. Every Own skill is private: it lives in the private companion repo's `src/skills/<name>`. As a Global skill it is declared by name, never installed: Apply links it into the Skill library from the private checkout, so an edit takes effect at once and the submodule commit pins it. Another repo that declares it as a Repo skill installs it from the companion like an Upstream skill.
 _Avoid_: Custom skill, local skill
 
 **Upstream skill**:
@@ -99,8 +99,12 @@ A source repo declared whole, so it installs every skill its package lists (a Cl
 _Avoid_: Plugin (a Claude Code plugin is installed by Claude Code, not by apm), skill set
 
 **Global skill**:
-A skill useful in any repo, so it is installed once per machine and every agent sees it everywhere. Only these dotfiles (the public repo and its private companion) declare Global skills; any other repo declares Repo skills.
+A skill useful in any repo, so it is installed in the Skill library once per machine and placed by agent-home's manifest. Only these dotfiles (the public repo and its private companion) declare Global skills; any other repo declares Repo skills.
 _Avoid_: User skill, personal skill
+
+**Skill library**:
+The folder that holds every Global skill and that no agent host scans: `$XDG_DATA_HOME/dotfiles/skill-library/.agents/skills` (default under `~/.local/share`). Setup installs Upstream skills into it, and Apply links Own skills into it from the private checkout and Tool skills from where their tool installs them. Agents see a library skill only through a link: Apply links each one into `~/.agents/skills` and on to `~/.claude/skills` (ADR 0006).
+_Avoid_: Skill store, skill cache
 
 **Repo skill**:
 A skill tied to a stack, tool or domain that only some repos have, so each repo that needs it declares it and installs it.

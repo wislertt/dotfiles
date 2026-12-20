@@ -11,7 +11,7 @@ from src.python.core import tidy as tidy_core
 
 
 class GlobalSkillsMixin(MachineMixin):
-    """Global skills: Setup installs them with apm into ~/.agents/skills, Apply links Own skills there and each for Claude Code."""
+    """Global skills: Setup installs them with apm into the skill library, Apply links Own and Tool skills there, then each library skill into ~/.agents/skills and on for Claude Code."""
 
     def _get_mise_tools(self) -> set[str]:
         return {*super()._get_mise_tools(), "apm"}
@@ -50,7 +50,10 @@ class GlobalSkillsMixin(MachineMixin):
         elif not self.ctx.dry_run:
             skills.write_manifest(apm_home, self._get_global_skills())
         # the manifest holds the target; a --target here would leave its others uninstalled
-        self.ctx.run(cmd, env={"APM_HOME": str(apm_home)})
+        self.ctx.run(
+            skills.apm_command(skills.library_home(), *cmd[1:]),
+            env={"APM_HOME": str(apm_home)},
+        )
         self._remove_dropped_global_skills(apm_home)
         if private and "--frozen" not in cmd:
             console.warning(
@@ -64,7 +67,7 @@ class GlobalSkillsMixin(MachineMixin):
             return
         record = skills.deployed_record()
         current = skills.deployed_skills(lock)
-        home = Path.home()
+        home, lib_home = Path.home(), skills.library_home()
         tool_owned = {s.name for s in self._get_tool_skills()}
         own = {s.name for s in self._get_own_skills()}
         # a Tool skill is its tool's, and an Own link is Apply's: neither is a dropped skill
@@ -72,13 +75,25 @@ class GlobalSkillsMixin(MachineMixin):
             name
             for name in skills.read_deployed(record)
             if name not in tool_owned
-            and not (name in own and (home / skills.AGENT_SKILLS / name).is_symlink())
+            and not (name in own and not self._installed_copy(name))
         }
-        for name in skills.remove_dropped(home, previous, current):
+        for name in skills.remove_dropped(home, lib_home, previous, current):
             console.warning(
                 f"Removed skill {name}: no longer in the Global skills lock"
             )
+        if moved := skills.move_into_library(home, lib_home, previous & current):
+            console.info(
+                f"Moved {len(moved)} skills from ~/{skills.AGENT_SKILLS} into the skill library"
+            )
         skills.write_deployed(record, current)
+
+    def _installed_copy(self, name: str) -> bool:
+        """A real folder under the name, in the library or ~/.agents/skills, which only an install makes."""
+        return any(
+            (folder := where / skills.AGENT_SKILLS / name).is_dir()
+            and not folder.is_symlink()
+            for where in (skills.library_home(), Path.home())
+        )
 
     def _update_global_skills(self) -> None:
         private, apm_home = self._private_apm_home(), self._apm_home()
@@ -87,7 +102,10 @@ class GlobalSkillsMixin(MachineMixin):
         ):
             skills.write_manifest(apm_home, self._get_global_skills())
         before = self._global_skills_snapshot(apm_home)
-        self.ctx.run(["apm", "update", "-g", "--yes"], env={"APM_HOME": str(apm_home)})
+        self.ctx.run(
+            skills.apm_command(skills.library_home(), "update", "-g", "--yes"),
+            env={"APM_HOME": str(apm_home)},
+        )
         if self.ctx.dry_run:
             return
         # the owner reviews the content that moved, not a version number
@@ -103,7 +121,10 @@ class GlobalSkillsMixin(MachineMixin):
 
     def _global_skills_snapshot(self, apm_home: Path) -> dict[str, str]:
         return skills.snapshot(
-            Path.home(), apm_home, self._installed_skill_names(apm_home)
+            Path.home(),
+            skills.library_home(),
+            apm_home,
+            self._installed_skill_names(apm_home),
         )
 
     def _installed_skill_names(self, apm_home: Path) -> set[str]:
@@ -124,16 +145,35 @@ class GlobalSkillsMixin(MachineMixin):
     def _link_global_skills(self) -> None:
         if self.ctx.dry_run:
             return
-        home = Path.home()
+        home, lib_home = Path.home(), skills.library_home()
         own = sorted(self._get_own_skills(), key=lambda s: s.name)
         for skill in own:
-            if not skills.link_own(home, skill.name, self._own_folder(skill.name)):
+            if not skills.link_own(lib_home, skill.name, self._own_folder(skill.name)):
                 console.warning(
-                    f"Not linking Own skill {skill.name}: ~/{skills.AGENT_SKILLS / skill.name} is something else"
+                    f"Not linking Own skill {skill.name}: "
+                    f"{skills.shown(lib_home / skills.AGENT_SKILLS / skill.name, home)} is something else"
                 )
+        for tool in sorted(s.name for s in self._get_tool_skills()):
+            skills.link_tool_into_library(home, lib_home, tool)
         names = sorted(
             self._installed_skill_names(self._apm_home()) | {s.name for s in own}
         )
+        earlier = skills.read_deployed(skills.deployed_record())
+        not_moved = []
+        for name in names:
+            if not skills.link_from_library(home, lib_home, name):
+                folder = home / skills.AGENT_SKILLS / name
+                if name in earlier and folder.is_dir() and not folder.is_symlink():
+                    not_moved.append(name)
+                    continue
+                console.warning(
+                    f"Not linking skill {name}: ~/{skills.AGENT_SKILLS / name} is something else"
+                )
+        if not_moved:
+            console.warning(
+                f"{len(not_moved)} skills still sit in ~/{skills.AGENT_SKILLS} from an install "
+                "before the skill library; run `bake setup-dev` to move them"
+            )
         for name in names:
             if not skills.link_for_claude(home, name):
                 console.warning(
@@ -154,7 +194,9 @@ class GlobalSkillsMixin(MachineMixin):
         # a declared skill's broken link waits for Setup to install it, and the Assert names it
         orphans = [
             link
-            for link in skills.orphan_links(home, declared, tool_owned)
+            for link in skills.orphan_links(
+                home, skills.library_home(), declared, tool_owned
+            )
             if link.name not in declared
         ]
         if not orphans:
@@ -217,6 +259,7 @@ class GlobalSkillsMixin(MachineMixin):
         # apm can't see Strays at user scope, so the folders are compared here
         return tidy_core.skill_strays(
             Path.home(),
+            skills.library_home(),
             self._declared_skill_names(),
             kept,
             self._apm_home(),
@@ -225,16 +268,22 @@ class GlobalSkillsMixin(MachineMixin):
 
     def _global_skills_failures(self) -> list[str]:
         """What an agent won't find, by skill name only; reads, never writes."""
-        home = Path.home()
+        home, lib_home = Path.home(), skills.library_home()
+        library = lib_home / skills.AGENT_SKILLS
         failures: list[str] = []
         own = {s.name: self._own_folder(s.name) for s in self._get_own_skills()}
         installed = self._installed_skill_names(self._apm_home())
         for name in sorted(installed | set(own)):
-            if not (home / skills.AGENT_SKILLS / name).is_dir():
-                failures.append(f"skill {name} is missing from ~/{skills.AGENT_SKILLS}")
+            if not (library / name).is_dir():
+                failures.append(
+                    f"skill {name} is missing from the skill library {skills.shown(library, home)}"
+                )
             elif (
                 name in own
-                and (failure := skills.own_link_failure(home, name, own[name]))
+                and (
+                    failure := skills.own_link_failure(home, lib_home, name, own[name])
+                )
+                or (failure := skills.agent_link_failure(home, lib_home, name))
                 or (failure := skills.claude_link_failure(home, name))
             ):
                 failures.append(failure)
@@ -248,7 +297,7 @@ class GlobalSkillsMixin(MachineMixin):
             return ["Global skills lock is missing"]
         # audit has no -g: run from APM_HOME it checks the user scope, offline
         result = self.ctx.run(
-            ["apm", "audit", "--ci"],
+            skills.apm_command(skills.library_home(), "audit", "--ci"),
             env={"APM_HOME": str(apm_home)},
             cwd=apm_home,
             capture_output=True,
