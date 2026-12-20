@@ -283,6 +283,39 @@ def move_into_library(home: Path, lib_home: Path, names: Iterable[str]) -> list[
     return moved
 
 
+def user_group(manifest: Path) -> set[str] | None:
+    """The skills agent-home's placement manifest puts in the `user` group; None when the file is missing, unreadable or has no `[skills]` section."""
+    try:
+        text = manifest.read_text()
+    except OSError, UnicodeDecodeError:
+        return None
+    section, names, has_skills = None, set(), False
+    for line in text.splitlines():
+        words = line.partition("#")[0].split()
+        if len(words) == 1 and words[0].startswith("["):
+            section = words[0]
+            has_skills = has_skills or section == "[skills]"
+        elif section == "[skills]" and "user" in words[1:]:
+            names.add(words[0])
+    return names if has_skills else None
+
+
+def unplaced_links(
+    home: Path, lib_home: Path, names: Iterable[str], own: Mapping[str, Path]
+) -> list[Path]:
+    """The user-level links Apply made for these library skills (or, for an Own skill, the link to its checkout from before the library), in ~/.agents/skills and ~/.claude/skills."""
+    found = []
+    for name in sorted(names):
+        agent = home / AGENT_SKILLS / name
+        if _links_to(agent, lib_home / AGENT_SKILLS / name) or (
+            name in own and agent.is_symlink() and agent.readlink() == own[name]
+        ):
+            found.append(agent)
+        if _links_to(home / CLAUDE_SKILLS / name, agent):
+            found.append(home / CLAUDE_SKILLS / name)
+    return found
+
+
 def link_from_library(home: Path, lib_home: Path, name: str) -> bool:
     """Links ~/.agents/skills/<name> into the library; False when something else is there."""
     link = home / AGENT_SKILLS / name
@@ -362,6 +395,14 @@ def claude_link_failure(home: Path, name: str) -> str | None:
         or link.resolve() != (home / AGENT_SKILLS / name).resolve()
     ):
         return f"~/{CLAUDE_SKILLS / name} is not a link to ~/{AGENT_SKILLS / name}"
+    return None
+
+
+def outside_user_group_failure(home: Path, name: str) -> str | None:
+    """Why the skill, placed outside the user group, still shows at user level, if it does."""
+    for folder in (AGENT_SKILLS, CLAUDE_SKILLS):
+        if (home / folder / name).is_symlink() or (home / folder / name).exists():
+            return f"~/{folder / name} is at user level, outside the user group"
     return None
 
 

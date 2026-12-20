@@ -40,6 +40,7 @@ class Machine:
         monkeypatch.delenv("XDG_STATE_HOME", raising=False)
         self.declare_skills()
         monkeypatch.setattr(bakefile.MyBakebook, "_get_own_skills", lambda _: set())
+        monkeypatch.setattr(bakefile.MyBakebook, "_placement_manifest", lambda _: None)
         self.set_path()
 
     def declare_skills(self, *names: str) -> None:
