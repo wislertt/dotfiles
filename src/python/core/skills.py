@@ -200,10 +200,11 @@ def library_home() -> Path:
 def apm_command(lib_home: Path, *args: str) -> list[str]:
     """Runs apm with HOME at the library home: apm deploys only to `$HOME/<target>`."""
     config = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
-    # mise resolves apm under the real HOME; env then moves only apm's (git keeps its config)
+    # naming apm on exec resolves it under the real HOME: the switched HOME leaves the child only a shim pointing at nothing
     return [
         "mise",
         "exec",
+        "apm",
         "--",
         "env",
         f"HOME={lib_home}",
