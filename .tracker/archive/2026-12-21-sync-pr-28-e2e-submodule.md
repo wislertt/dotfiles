@@ -1,0 +1,3 @@
+- **Automated checks**: PR #28's `test-e2e-fresh-machine` fails on macOS and ubuntu: `git submodule update --init --recursive` cannot clone `wislertt/dotfiles-private` over https with no credentials on the runner (macOS: "could not read Username for 'https://github.com': Device not configured"); the later "apm is not a valid shim", `apm audit` and Assert failures in `.github/workflows/test-e2e-fresh-machine.yml` are downstream of the missing submodule.
+- **Automated checks**: the same jobs passed when PR #21 merged on 2026-12-19 with the same pin-at-private-main shape, so the lost submodule auth is new since then; this diff's edits to `.github/workflows/test-e2e-fresh-machine.yml` are a suspect.
+- **Read**: `AGENTS.md`, `docs/agents/debrief.md`
