@@ -9,6 +9,7 @@ gh = "latest"
 # Pinned asset: the -symbols tarball would otherwise tie with the real one
 "github:git-ecosystem/git-credential-manager" = { version = "latest", asset_pattern = 'gcm-{{ os(macos="osx") }}-{{ arch() }}-{{ version }}.tar.gz' }
 just = "latest"
+kiro-cli = "3.13.0"
 mole = "latest"
 # npx for Claude Code's user-wide playwright MCP server
 node = "lts"
