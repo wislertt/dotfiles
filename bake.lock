@@ -7,7 +7,7 @@ hash = "sha256:86d5f5f8e403cc7876f5d1f2229bdeb07d4db25bc549cb28badb776e1b17edf8"
 
 [managed-content.".gitignore"]
 template = "bakelib.spaces.base:gitignore"
-hash = "sha256:453a67c858af1618c2b382ee0ba6f388c46e73e99d13dc5189f8ee69de17d79c"
+hash = "sha256:418d21e2a7cb417b63c443ce1155684a7a8872ff84804de056741e889052fed0"
 editable.repo = "# the Python template above ignores lib/; src/lib holds data read by src/bin scripts\n!src/lib/\n\n# Homebrew bundle lock: never written here (ADR 0002)\nBrewfile.lock.json\n\n# kept from the toptal template this file used before managed content\n# Icon must end with two \\r\nIcon[\r]\n*.icloud\n*.py,cover\n.pdm.toml\npoetry.toml\npyrightconfig.json\n.history\n.ionide\n"
 
 [managed-content.".pre-commit-config.yaml"]
@@ -64,7 +64,7 @@ hash = "sha256:1744129badaab7f2373e7c33fa7da2689dfbad57b74c27dbe4e545e96908b3f2"
 
 [managed-content."docs/agents/issue-tracker.md"]
 template = "bakelib.factories.tracker:local-markdown-issue-tracker.md"
-hash = "sha256:e2589c0344ecde7e8f0448e77d931857a2547cce652d6aa54ebe5738faa25ca0"
+hash = "sha256:dde6fc333766c697c7ef5ad7d5f100d6743796ff81cbbd90bbbe61428679ae08"
 
 [managed-content."docs/agents/pstack/LICENSE.md"]
 template = "bakelib.factories:pstack-license.md"
@@ -80,7 +80,7 @@ hash = "sha256:1d7cb7ab244a1f73bd4d8a1478e85658d87ae7d6ea8bb2517994c17711684b1f"
 
 [managed-content."docs/agents/steering.md"]
 template = "bakelib.factories:steering.md"
-hash = "sha256:a17392c7ae83ad61fc30235f17f8a32370ab16e36ae2bb5df41fdf4228f5ab8f"
+hash = "sha256:324ab1c2acc6bc3ffd894cb3eab9e6ccfbd2ba8765edfc67d7dec99382f066c6"
 editable.repo = "| File                           | Load    | Read by            | Edit when                  |\n| ------------------------------ | ------- | ------------------ | -------------------------- |\n| `docs/reference/layout.md`     | pointed | Explore, Implement | Navigation, Stale steering |\n| `docs/reference/four-times.md` | pointed | Explore, Implement | Navigation, Stale steering |\n| `docs/reference/tidy.md`       | pointed | Implement          | Navigation, Stale steering |\n"
 
 [managed-content."docs/agents/triage-labels.md"]

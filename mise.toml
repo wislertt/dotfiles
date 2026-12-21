@@ -44,11 +44,12 @@ root = "."
 # latest by default; pin a version only if a release breaks something, and say why
 age = "latest"
 apm = "latest"
+arbitre = "latest"
 bitwarden-secrets-manager = "latest"
 bun = "latest"
 fnox = "latest"
-jactionlint = "latest"
 jq = "latest"
+node = "lts"
 "npm:actions-up" = "latest"
 "npm:oxfmt" = "latest"
 "pipx:bakefile" = { version = "latest", extras = "locked" }
