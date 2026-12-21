@@ -69,8 +69,10 @@ def _library(home: Path) -> Path:
 
 
 def _apm_args(cmd: list[str]) -> list[str] | None:
-    """The apm part of a command bake runs through `mise exec -- env HOME=<library home>`."""
-    return cmd[cmd.index("apm") :] if cmd[:4] == ["mise", "exec", "--", "env"] else None
+    """The apm part of a command bake runs through `mise exec apm -- env HOME=<library home>`."""
+    if cmd[:3] != ["mise", "exec", "apm"] or "env" not in cmd:
+        return None
+    return cmd[cmd.index("apm", cmd.index("env")) :]
 
 
 def _apm_runs(fake_ctx: FakeCtx) -> list[tuple[list[str], dict[str, str]]]:
@@ -102,6 +104,7 @@ def test_apm_runs_with_home_at_the_library_so_it_installs_there(
     env = [
         "mise",
         "exec",
+        "apm",
         "--",
         "env",
         f"HOME={_library(home).parent.parent}",

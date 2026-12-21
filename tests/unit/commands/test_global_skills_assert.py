@@ -53,7 +53,7 @@ def _apm_home(home: Path) -> Path:
 
 def _audit(home: Path) -> str:
     return (
-        f"mise exec -- env HOME={home / '.local/share/dotfiles/skill-library'} "
+        f"mise exec apm -- env HOME={home / '.local/share/dotfiles/skill-library'} "
         f"XDG_CONFIG_HOME={home / '.config'} apm audit --ci"
     )
 
