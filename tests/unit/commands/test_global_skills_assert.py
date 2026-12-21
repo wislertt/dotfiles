@@ -1,3 +1,4 @@
+import shutil
 from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import patch
@@ -10,7 +11,8 @@ from tests.unit.conftest import FakeCtx
 
 GRILLING = Skill("mattpocock/skills/skills/productivity/grilling#^1.3.0")
 TDD = Skill("mattpocock/skills/skills/engineering/tdd#^1.3.0")
-AUDIT = "apm audit --ci"
+LIBRARY = ".local/share/dotfiles/skill-library/.agents/skills"
+MISSING = f"is missing from the skill library ~/{LIBRARY}"
 
 
 @pytest.fixture
@@ -22,8 +24,10 @@ def home(
     home = tmp_path / "home"
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("XDG_STATE_HOME", raising=False)
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
     for name in ("grilling", "tdd"):
-        installed = home / ".agents" / "skills" / name
+        installed = home / LIBRARY / name
         installed.mkdir(parents=True)
         (installed / "SKILL.md").write_text(f"---\nname: {name}\n---\n")
     apm_home = _apm_home(home)
@@ -38,6 +42,7 @@ def home(
             bakefile.MyBakebook, "_get_global_skills", return_value={GRILLING, TDD}
         ),
         patch.object(bakefile.MyBakebook, "_get_own_skills", return_value=set()),
+        patch.object(bakefile.MyBakebook, "_placement_manifest", return_value=None),
     ):
         yield home
 
@@ -46,21 +51,38 @@ def _apm_home(home: Path) -> Path:
     return home / ".local" / "state" / "dotfiles" / "apm"
 
 
+def _audit(home: Path) -> str:
+    return (
+        f"mise exec apm -- env HOME={home / '.local/share/dotfiles/skill-library'} "
+        f"XDG_CONFIG_HOME={home / '.config'} apm audit --ci"
+    )
+
+
 def _apply_fails(bakebook: bakefile.MyBakebook) -> None:
     with pytest.raises(SystemExit) as exc:
         bakebook._apply()
     assert exc.value.code == 1
 
 
-def test_apply_reports_a_declared_skill_missing_from_agent_skills(
+def test_apply_reports_a_declared_skill_missing_from_the_library(
     bakebook: bakefile.MyBakebook, home: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    for f in (home / ".agents/skills/tdd").iterdir():
-        f.unlink()
-    (home / ".agents/skills/tdd").rmdir()
+    shutil.rmtree(home / LIBRARY / "tdd")
     _apply_fails(bakebook)
     err = capsys.readouterr().err
-    assert "skill tdd is missing from ~/.agents/skills" in err
+    assert f"skill tdd {MISSING}" in err
+    assert "grilling" not in err
+
+
+def test_apply_reports_a_real_folder_where_the_agent_skills_link_belongs(
+    bakebook: bakefile.MyBakebook, home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    copy = home / ".agents" / "skills" / "tdd"
+    copy.mkdir(parents=True)
+    (copy / "SKILL.md").write_text("---\nname: tdd\n---\n")
+    _apply_fails(bakebook)
+    err = capsys.readouterr().err
+    assert f"~/.agents/skills/tdd is not a link to ~/{LIBRARY}/tdd" in err
     assert "grilling" not in err
 
 
@@ -73,7 +95,7 @@ def test_apply_reports_an_own_skill_whose_checkout_folder_is_gone(
         return_value={OwnSkill("drafting")},
     ):
         _apply_fails(bakebook)
-    assert "skill drafting is missing from ~/.agents/skills" in capsys.readouterr().err
+    assert f"skill drafting {MISSING}" in capsys.readouterr().err
 
 
 def test_apply_reports_a_claude_link_that_does_not_resolve(
@@ -105,7 +127,7 @@ def test_apply_reports_a_claude_link_to_another_skill(
 ) -> None:
     wrong = home / ".claude" / "skills" / "tdd"
     wrong.parent.mkdir(parents=True)
-    wrong.symlink_to(home / ".agents/skills/grilling", target_is_directory=True)
+    wrong.symlink_to(home / LIBRARY / "grilling", target_is_directory=True)
     _apply_fails(bakebook)
     assert "~/.claude/skills/tdd is not a link to ~/.agents/skills/tdd" in (
         capsys.readouterr().err
@@ -130,12 +152,9 @@ def _own_checkout(home: Path) -> Path:
 def test_apply_reports_a_real_folder_where_the_own_skill_link_belongs(
     bakebook: bakefile.MyBakebook, home: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    drifted = home / ".agents" / "skills" / "drafting"
+    drifted = home / LIBRARY / "drafting"
     drifted.mkdir(parents=True)
     (drifted / "SKILL.md").write_text("---\nname: drifted\n---\n")
-    claude = home / ".claude" / "skills" / "drafting"
-    claude.parent.mkdir(parents=True)
-    claude.symlink_to(drifted, target_is_directory=True)
     with patch.object(
         bakefile.MyBakebook,
         "_get_own_skills",
@@ -144,7 +163,7 @@ def test_apply_reports_a_real_folder_where_the_own_skill_link_belongs(
         _apply_fails(bakebook)
     err = capsys.readouterr().err
     assert (
-        f"~/.agents/skills/drafting is a real folder, not a link to the Own skill's "
+        f"~/{LIBRARY}/drafting is a real folder, not a link to the Own skill's "
         f"checkout folder {_own_checkout_folder(home)}"
     ) in err
     assert "move or delete it, then rerun `bake apply`" in err
@@ -156,11 +175,8 @@ def test_apply_reports_an_own_skill_link_pointing_elsewhere(
 ) -> None:
     elsewhere = home / "elsewhere" / "drafting"
     elsewhere.mkdir(parents=True)
-    link = home / ".agents" / "skills" / "drafting"
+    link = home / LIBRARY / "drafting"
     link.symlink_to(elsewhere, target_is_directory=True)
-    claude = home / ".claude" / "skills" / "drafting"
-    claude.parent.mkdir(parents=True)
-    claude.symlink_to(link, target_is_directory=True)
     with patch.object(
         bakefile.MyBakebook,
         "_get_own_skills",
@@ -169,7 +185,7 @@ def test_apply_reports_an_own_skill_link_pointing_elsewhere(
         _apply_fails(bakebook)
     err = capsys.readouterr().err
     assert (
-        f"~/.agents/skills/drafting is a link to {elsewhere.resolve()}, not a link to "
+        f"~/{LIBRARY}/drafting is a link to {elsewhere.resolve()}, not a link to "
         f"the Own skill's checkout folder {_own_checkout_folder(home)}"
     ) in err
     assert "move or delete it, then rerun `bake apply`" in err
@@ -179,7 +195,7 @@ def test_an_own_skill_linked_to_its_checkout_folder_passes(
     bakebook: bakefile.MyBakebook, home: Path, fake_ctx: FakeCtx
 ) -> None:
     folder = _own_checkout(home)
-    link = home / ".agents" / "skills" / "drafting"
+    link = home / LIBRARY / "drafting"
     link.symlink_to(folder, target_is_directory=True)
     with patch.object(
         bakefile.MyBakebook,
@@ -192,7 +208,7 @@ def test_an_own_skill_linked_to_its_checkout_folder_passes(
 def test_an_own_skill_still_fails_on_its_claude_link(
     bakebook: bakefile.MyBakebook, home: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    link = home / ".agents" / "skills" / "drafting"
+    link = home / LIBRARY / "drafting"
     link.symlink_to(_own_checkout(home), target_is_directory=True)
     copy = home / ".claude" / "skills" / "drafting"
     copy.mkdir(parents=True)
@@ -211,11 +227,11 @@ def test_an_own_skill_still_fails_on_its_claude_link(
 def test_a_missing_skill_is_reported_once_not_again_as_its_link(
     bakebook: bakefile.MyBakebook, home: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    for f in (home / ".agents/skills/tdd").iterdir():
-        f.unlink()
-    (home / ".agents/skills/tdd").rmdir()
+    shutil.rmtree(home / LIBRARY / "tdd")
     _apply_fails(bakebook)
-    assert "~/.claude/skills/tdd" not in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "~/.claude/skills/tdd" not in err
+    assert "~/.agents/skills/tdd" not in err
 
 
 def _audits(fake_ctx: FakeCtx) -> list[tuple[dict[str, str], str | None]]:
@@ -224,7 +240,7 @@ def _audits(fake_ctx: FakeCtx) -> list[tuple[dict[str, str], str | None]]:
         for cmd, env, cwd in zip(
             fake_ctx.commands, fake_ctx.envs, fake_ctx.cwds, strict=True
         )
-        if " ".join(cmd) == AUDIT
+        if " ".join(cmd) == _audit(Path.home())
     ]
 
 
@@ -252,9 +268,8 @@ def test_apply_reports_the_skills_a_failed_audit_names_without_its_advice(
     home: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    del home
-    fake_ctx.failing.add(AUDIT)
-    fake_ctx.stdout[AUDIT] = EDITED
+    fake_ctx.failing.add(_audit(home))
+    fake_ctx.stdout[_audit(home)] = EDITED
     _apply_fails(bakebook)
     err = capsys.readouterr().err
     assert "skill grilling has edited or missing files" in err
@@ -268,8 +283,7 @@ def test_a_failed_audit_that_names_no_skill_still_fails(
     home: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    del home
-    fake_ctx.failing.add(AUDIT)
+    fake_ctx.failing.add(_audit(home))
     _apply_fails(bakebook)
     assert "apm audit failed" in capsys.readouterr().err
 
@@ -289,9 +303,9 @@ def test_a_missing_lock_is_reported_without_running_the_audit(
 def test_the_assert_writes_nothing(
     bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, home: Path
 ) -> None:
-    (home / ".agents/skills/tdd/SKILL.md").unlink()
-    (home / ".agents/skills/tdd").rmdir()
-    fake_ctx.failing.add(AUDIT)
+    bakebook._apply()
+    shutil.rmtree(home / LIBRARY / "tdd")
+    fake_ctx.failing.add(_audit(home))
     before = sorted(home.rglob("*"))
     with pytest.raises(SystemExit):
         bakebook._assert_dotfiles_readiness()
@@ -324,5 +338,50 @@ def test_a_package_is_checked_by_each_skill_its_lock_deploys(
     ):
         _apply_fails(bakebook)
     err = capsys.readouterr().err
-    assert "skill teach is missing from ~/.agents/skills" in err
+    assert f"skill teach {MISSING}" in err
     assert "skill skills" not in err
+
+
+@pytest.fixture
+def grilling_for_the_user(home: Path) -> Iterator[Path]:
+    manifest = home / "agent-home" / "placement-manifest"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text("[skills]\ngrilling user\ntdd coo-main\n")
+    with patch.object(
+        bakefile.MyBakebook, "_placement_manifest", return_value=manifest
+    ):
+        yield home
+
+
+def test_a_skill_outside_the_user_group_passes_with_no_user_level_link(
+    bakebook: bakefile.MyBakebook, grilling_for_the_user: Path
+) -> None:
+    bakebook._apply()
+    assert not (grilling_for_the_user / ".agents/skills/tdd").exists()
+
+
+def test_apply_reports_a_real_folder_at_user_level_for_a_skill_outside_the_user_group(
+    bakebook: bakefile.MyBakebook,
+    grilling_for_the_user: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    copy = grilling_for_the_user / ".claude" / "skills" / "tdd"
+    copy.mkdir(parents=True)
+    _apply_fails(bakebook)
+    err = capsys.readouterr().err
+    assert "~/.claude/skills/tdd is at user level, outside the user group" in err
+    assert "grilling" not in err
+
+
+def test_a_placement_manifest_with_no_skills_section_skips_the_user_level_checks(
+    bakebook: bakefile.MyBakebook, home: Path
+) -> None:
+    bakebook._apply()
+    manifest = home / "agent-home" / "placement-manifest"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text("[mcp]\n")
+    with patch.object(
+        bakefile.MyBakebook, "_placement_manifest", return_value=manifest
+    ):
+        bakebook._apply()
+    assert (home / ".claude/skills/tdd").is_symlink()

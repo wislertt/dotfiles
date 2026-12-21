@@ -1,8 +1,10 @@
 import json
+import shutil
 import tomllib
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager
 from pathlib import Path
+from typing import cast
 from unittest.mock import patch
 
 import pytest
@@ -32,6 +34,8 @@ def home(
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("XDG_STATE_HOME", raising=False)
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
     monkeypatch.setenv(machine.NAME_VAR, "test-mac")
     with (
         patch.object(bakefile.MyBakebook, "_assert_dotfiles_readiness"),
@@ -43,6 +47,7 @@ def home(
         ),
         patch.object(bakefile.MyBakebook, "_get_tool_skills", return_value=set()),
         patch.object(bakefile.MyBakebook, "_get_own_skills", return_value=set()),
+        patch.object(bakefile.MyBakebook, "_placement_manifest", return_value=None),
     ):
         yield home
 
@@ -59,11 +64,22 @@ def _apm_home(home: Path) -> Path:
     return home / ".local" / "state" / "dotfiles" / "apm"
 
 
+def _library(home: Path) -> Path:
+    return home / ".local/share/dotfiles/skill-library/.agents/skills"
+
+
+def _apm_args(cmd: list[str]) -> list[str] | None:
+    """The apm part of a command bake runs through `mise exec apm -- env HOME=<library home>`."""
+    if cmd[:3] != ["mise", "exec", "apm"] or "env" not in cmd:
+        return None
+    return cmd[cmd.index("apm", cmd.index("env")) :]
+
+
 def _apm_runs(fake_ctx: FakeCtx) -> list[tuple[list[str], dict[str, str]]]:
     return [
-        (cmd, env)
+        (args, env)
         for cmd, env in zip(fake_ctx.commands, fake_ctx.envs, strict=True)
-        if cmd[0] == "apm"
+        if (args := _apm_args(cmd))
     ]
 
 
@@ -74,8 +90,30 @@ def test_setup_installs_global_skills_with_apm_home_before_apply(
     assert _apm_runs(fake_ctx) == [
         (["apm", "install", "-g"], {"APM_HOME": str(_apm_home(home))})
     ]
-    firsts = [c[0] for c in fake_ctx.commands]
-    assert firsts.index("apm") < firsts.index("mise")
+    runs = [" ".join(c) for c in fake_ctx.commands]
+    install = next(i for i, c in enumerate(runs) if "apm install" in c)
+    assert install < runs.index("mise dotfiles apply")
+
+
+def test_apm_runs_with_home_at_the_library_so_it_installs_there(
+    bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, home: Path
+) -> None:
+    _setup(bakebook)
+    _update(bakebook)
+    runs = [c for c in fake_ctx.commands if _apm_args(c)]
+    env = [
+        "mise",
+        "exec",
+        "apm",
+        "--",
+        "env",
+        f"HOME={_library(home).parent.parent}",
+        f"XDG_CONFIG_HOME={home / '.config'}",
+    ]
+    assert runs == [
+        [*env, "apm", "install", "-g"],
+        [*env, "apm", "update", "-g", "--yes"],
+    ]
 
 
 def test_setup_writes_the_manifest_from_the_declarations(
@@ -99,17 +137,21 @@ def test_apply_links_each_declared_skill_relatively_without_apm(
 ) -> None:
     bakebook._apply()
     claude = home / ".claude" / "skills"
+    agents = home / ".agents" / "skills"
     assert not claude.is_symlink()
     assert sorted(p.name for p in claude.iterdir()) == ["grilling", "tidy"]
     for name in ("grilling", "tidy"):
         assert (claude / name).readlink() == Path("../../.agents/skills") / name
+        assert (agents / name).readlink() == Path(
+            "../../.local/share/dotfiles/skill-library/.agents/skills", name
+        )
     assert _apm_runs(fake_ctx) == []
 
 
 def test_apply_resolves_a_link_once_the_skill_is_installed(
     bakebook: bakefile.MyBakebook, home: Path
 ) -> None:
-    installed = home / ".agents" / "skills" / "grilling"
+    installed = _library(home) / "grilling"
     installed.mkdir(parents=True)
     (installed / "SKILL.md").write_text("---\nname: grilling\n---\n")
     bakebook._apply()
@@ -330,7 +372,7 @@ def test_no_merge_entry_sets_skill_visibility() -> None:
 def test_apply_leaves_every_skill_file_alone(
     bakebook: bakefile.MyBakebook, home: Path
 ) -> None:
-    installed = home / ".agents" / "skills" / "grilling"
+    installed = _library(home) / "grilling"
     installed.mkdir(parents=True)
     skill_md = "---\nname: grilling\ndescription: Grill the user\n---\n"
     (installed / "SKILL.md").write_text(skill_md)
@@ -377,6 +419,22 @@ def test_apply_does_not_link_tool_skills(
     bakebook._apply()
     claude = tool_skills / ".claude" / "skills"
     assert sorted(p.name for p in claude.iterdir()) == ["grilling", "tidy"]
+    assert not _library(tool_skills).exists()
+
+
+def test_apply_links_a_tool_skill_into_the_library_from_where_its_tool_installs_it(
+    bakebook: bakefile.MyBakebook, tool_skills: Path
+) -> None:
+    orca = tool_skills / ".agents/skills/orca-cli"
+    orca.mkdir(parents=True)
+    (orca / "SKILL.md").write_text("---\nname: orca-cli\n---\n")
+    bakebook._apply()
+    assert (_library(tool_skills) / "orca-cli/SKILL.md").is_file()
+    assert orca.is_dir() and not orca.is_symlink()
+    assert not (tool_skills / ".claude/skills/orca-cli").exists()
+    shutil.rmtree(orca)
+    bakebook._apply()
+    assert not (_library(tool_skills) / "orca-cli").is_symlink()
 
 
 def test_lint_fails_on_a_tool_skill_also_declared_with_a_source(
@@ -401,9 +459,28 @@ def _deployed(locked: dict[str, str], name: str) -> dict[str, object]:
 
 
 def _install(home: Path, name: str) -> None:
+    """A skill an install put in the library, linked as Apply links it."""
+    folder = _library(home) / name
+    folder.mkdir(parents=True)
+    (folder / "SKILL.md").write_text(f"---\nname: {name}\n---\n")
+    agent = home / ".agents" / "skills" / name
+    agent.parent.mkdir(parents=True, exist_ok=True)
+    agent.symlink_to(
+        Path("../../.local/share/dotfiles/skill-library/.agents/skills", name),
+        target_is_directory=True,
+    )
+    _link_for_claude(home, name)
+
+
+def _install_before_the_library(home: Path, name: str) -> None:
+    """A skill an install put straight into ~/.agents/skills, before the library."""
     folder = home / ".agents" / "skills" / name
     folder.mkdir(parents=True)
     (folder / "SKILL.md").write_text(f"---\nname: {name}\n---\n")
+    _link_for_claude(home, name)
+
+
+def _link_for_claude(home: Path, name: str) -> None:
     link = home / ".claude" / "skills" / name
     link.parent.mkdir(parents=True, exist_ok=True)
     link.symlink_to(Path("../../.agents/skills") / name, target_is_directory=True)
@@ -431,9 +508,10 @@ def test_with_private_setup_removes_a_skill_the_pulled_lock_no_longer_deploys(
         [_deployed(GRILLING_LOCKED, "grilling"), _deployed(TIDY_LOCKED, "tidy")],
     )
     _setup(bakebook)
-    assert _skill_entries(home, ".agents/skills") == ["grilling"]
+    assert "tdd" not in _skill_entries(home, ".agents/skills")
     assert "tdd" not in _skill_entries(home, ".claude/skills")
-    assert (home / ".claude/skills/grilling").is_symlink()
+    assert _skill_entries(home, str(_library(home))) == ["grilling"]
+    assert (home / ".claude/skills/grilling/SKILL.md").is_file()
 
 
 def test_setup_never_deletes_a_skill_folder_no_install_deployed(
@@ -454,9 +532,14 @@ def test_apply_removes_the_links_of_undeclared_skills(
     _install(home, "dropped")
     gone = home / ".agents/skills/gone"
     gone.symlink_to(tmp_path / "missing")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (_library(home) / "stale").symlink_to(elsewhere)
     bakebook._apply()
     assert _skill_entries(home, ".claude/skills") == ["grilling", "tidy"]
-    assert _skill_entries(home, ".agents/skills") == ["dropped"]
+    assert _skill_entries(home, ".agents/skills") == ["dropped", "grilling", "tidy"]
+    # a folder may be the only copy, so it stays for Tidy to name
+    assert _skill_entries(home, str(_library(home))) == ["dropped"]
 
 
 def test_apply_keeps_a_declared_skills_link_before_it_is_installed(
@@ -502,7 +585,7 @@ def test_without_private_setup_removes_a_skill_the_install_no_longer_deploys(
     run = fake_ctx.run
 
     def install(cmd: list[str], **kwargs: object) -> object:
-        if cmd[:2] == ["apm", "install"]:
+        if (_apm_args(cmd) or [])[:2] == ["apm", "install"]:
             lock.write_text(yaml.safe_dump({"dependencies": deployed[0]}))
         return run(cmd, **kwargs)
 
@@ -512,7 +595,8 @@ def test_without_private_setup_removes_a_skill_the_install_no_longer_deploys(
         _setup(bakebook)
         deployed[0] = [_deployed(GRILLING_LOCKED, "grilling")]
         _setup(bakebook)
-    assert _skill_entries(home, ".agents/skills") == ["grilling"]
+    assert _skill_entries(home, str(_library(home))) == ["grilling"]
+    assert "tdd" not in _skill_entries(home, ".agents/skills")
     assert "tdd" not in _skill_entries(home, ".claude/skills")
 
 
@@ -536,7 +620,7 @@ def test_apply_never_removes_a_skill_the_lock_dropped(
     _setup(bakebook)
     _commit(private_apm, CURRENT, [_deployed(GRILLING_LOCKED, "grilling")])
     bakebook._apply()
-    assert _skill_entries(home, ".agents/skills") == ["tdd"]
+    assert _skill_entries(home, str(_library(home))) == ["tdd"]
 
 
 DRAFTING = OwnSkill("drafting")
@@ -575,7 +659,8 @@ def test_apply_links_an_own_skill_to_the_private_checkout_so_an_edit_is_live(
     declared: None,
 ) -> None:
     bakebook._apply()
-    assert (home / ".agents/skills/drafting").readlink() == own_folder
+    assert (_library(home) / "drafting").readlink() == own_folder
+    assert (home / ".agents/skills/drafting").resolve() == own_folder.resolve()
     (own_folder / "SKILL.md").write_text(
         "---\nname: drafting\ndescription: edited\n---\n"
     )
@@ -583,10 +668,23 @@ def test_apply_links_an_own_skill_to_the_private_checkout_so_an_edit_is_live(
     assert _apm_runs(fake_ctx) == []
 
 
+def test_apply_moves_an_own_skills_link_from_its_checkout_to_the_library(
+    bakebook: bakefile.MyBakebook, home: Path, own_folder: Path, declared: None
+) -> None:
+    before = home / ".agents/skills/drafting"
+    before.parent.mkdir(parents=True)
+    before.symlink_to(own_folder, target_is_directory=True)
+    bakebook._apply()
+    assert before.readlink() == Path(
+        "../../.local/share/dotfiles/skill-library/.agents/skills/drafting"
+    )
+    assert (_library(home) / "drafting").readlink() == own_folder
+
+
 def test_apply_leaves_something_else_in_place_of_an_own_link(
     bakebook: bakefile.MyBakebook, home: Path, declared: None
 ) -> None:
-    installed = home / ".agents/skills/drafting"
+    installed = _library(home) / "drafting"
     installed.mkdir(parents=True)
     with patch.object(global_skills, "console") as console:
         bakebook._apply()
@@ -654,12 +752,12 @@ def test_setup_replaces_a_copy_apm_installed_with_the_own_link(
             _deployed(DRAFTING_LOCKED, "drafting"),
         ],
     )
-    _install(home, "drafting")
-    _setup(bakebook)
+    _install_before_the_library(home, "drafting")
+    skills.write_deployed(skills.deployed_record(), {"grilling", "drafting"})
     _commit(private_apm, CURRENT, [_deployed(GRILLING_LOCKED, "grilling")])
     with patch.object(bakefile.MyBakebook, "_get_own_skills", return_value={DRAFTING}):
         _setup(bakebook)
-    assert (home / ".agents/skills/drafting").readlink() == own_folder
+    assert (_library(home) / "drafting").readlink() == own_folder
     assert (home / ".claude/skills/drafting/SKILL.md").is_file()
 
 
@@ -676,8 +774,23 @@ def test_setup_does_not_remove_an_own_link_as_a_dropped_skill(
     bakebook._apply()
     with patch.object(global_skills, "console") as console:
         _setup(bakebook)
-    assert (home / ".agents/skills/drafting").readlink() == own_folder
+    assert (_library(home) / "drafting").readlink() == own_folder
     warned = " ".join(c.args[0] for c in console.warning.call_args_list)
+    assert "Removed skill drafting" not in warned
+
+
+def test_setup_keeps_a_real_folder_under_an_own_skills_name_and_warns(
+    bakebook: bakefile.MyBakebook, private_apm: Path, home: Path, declared: None
+) -> None:
+    _commit(private_apm, CURRENT, [_deployed(GRILLING_LOCKED, "grilling")])
+    # possibly the only copy of the Own skill, made by hand
+    _install_before_the_library(home, "drafting")
+    skills.write_deployed(skills.deployed_record(), {"grilling", "drafting"})
+    with patch.object(global_skills, "console") as console:
+        _setup(bakebook)
+    assert (home / ".agents/skills/drafting/SKILL.md").is_file()
+    warned = " ".join(c.args[0] for c in console.warning.call_args_list)
+    assert "Kept ~/.agents/skills/drafting" in warned
     assert "Removed skill drafting" not in warned
 
 
@@ -721,14 +834,14 @@ def test_update_prints_the_diff_of_the_lock_and_skill_files(
 ) -> None:
     grilling = {**GRILLING_LOCKED, "deployed_files": [".agents/skills/grilling"]}
     _commit(private_apm, CURRENT, [grilling, TIDY_LOCKED])
-    installed = home / ".agents" / "skills" / "grilling"
+    installed = _library(home) / "grilling"
     installed.mkdir(parents=True)
     (installed / "SKILL.md").write_text("Ask one question at a time.\n")
     (installed / "notes.md").write_text("unchanged\n")
     run = fake_ctx.run
 
     def upstream_moved(cmd: list[str], **kwargs: object) -> object:
-        if cmd[:2] == ["apm", "update"]:
+        if (_apm_args(cmd) or [])[:2] == ["apm", "update"]:
             moved = {**grilling, "resolved_ref": "v1.4.0"}
             _commit(private_apm, CURRENT, [moved, TIDY_LOCKED])
             (installed / "SKILL.md").write_text("Ask one question, then wait.\n")
@@ -739,9 +852,10 @@ def test_update_prints_the_diff_of_the_lock_and_skill_files(
         _update(bakebook)
     out = capsys.readouterr().out
     assert "-  resolved_ref: v1.3.2\n+  resolved_ref: v1.4.0" in out
-    assert "--- ~/.agents/skills/grilling/SKILL.md" in out
+    library = "~/.local/share/dotfiles/skill-library/.agents/skills"
+    assert f"--- {library}/grilling/SKILL.md" in out
     assert "-Ask one question at a time.\n+Ask one question, then wait." in out
-    assert "+++ ~/.agents/skills/grilling/examples.md" in out
+    assert f"+++ {library}/grilling/examples.md" in out
     assert "notes.md" not in out
 
 
@@ -797,3 +911,244 @@ def test_two_packages_from_repos_with_the_same_name_are_not_declared_twice(
         bakefile.MyBakebook, "_get_global_skills", return_value={PACKAGE, other}
     ):
         bakebook._lint_skills_declared_once()
+
+
+def _apm_deploying(
+    fake_ctx: FakeCtx, apm_home: Path, deps: list[dict[str, object]]
+) -> Callable[..., object]:
+    """Stands in for apm install: writes the lock and each skill under the HOME bake gives it."""
+    run = fake_ctx.run
+
+    def install(cmd: list[str], **kwargs: object) -> object:
+        if (_apm_args(cmd) or [])[:2] == ["apm", "install"]:
+            lib_home = Path(next(a for a in cmd if a.startswith("HOME="))[5:])
+            apm_home.mkdir(parents=True, exist_ok=True)
+            (apm_home / "apm.lock.yaml").write_text(
+                yaml.safe_dump({"dependencies": deps})
+            )
+            for dep in deps:
+                for f in cast("list[str]", dep["deployed_files"]):
+                    if f.endswith("SKILL.md"):
+                        (lib_home / f).parent.mkdir(parents=True, exist_ok=True)
+                        (lib_home / f).write_text("---\nname: x\n---\n")
+        return run(cmd, **kwargs)
+
+    return install
+
+
+def test_setup_installs_into_the_library_and_links_each_skill_to_every_agent(
+    bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, private_apm: Path, home: Path
+) -> None:
+    _commit(private_apm, CURRENT, [])
+    deps = [_deployed(GRILLING_LOCKED, "grilling"), _deployed(TIDY_LOCKED, "tidy")]
+    with patch.object(
+        fake_ctx, "run", side_effect=_apm_deploying(fake_ctx, private_apm, deps)
+    ):
+        _setup(bakebook)
+    assert _skill_entries(home, str(_library(home))) == ["grilling", "tidy"]
+    for name in ("grilling", "tidy"):
+        agent = home / ".agents/skills" / name
+        assert agent.is_symlink()
+        assert agent.resolve() == (_library(home) / name).resolve()
+        assert (home / ".claude/skills" / name / "SKILL.md").is_file()
+
+
+def test_setup_moves_a_skill_an_earlier_install_put_in_agent_skills_into_the_library(
+    bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, private_apm: Path, home: Path
+) -> None:
+    deps = [_deployed(GRILLING_LOCKED, "grilling")]
+    _commit(private_apm, CURRENT, deps)
+    _install_before_the_library(home, "grilling")
+    _install_before_the_library(home, "draft")
+    skills.write_deployed(skills.deployed_record(), {"grilling"})
+    with patch.object(
+        fake_ctx, "run", side_effect=_apm_deploying(fake_ctx, private_apm, deps)
+    ):
+        _setup(bakebook)
+    assert (home / ".agents/skills/grilling").is_symlink()
+    assert (home / ".claude/skills/grilling/SKILL.md").is_file()
+    # no install deployed it, so it may be the only copy
+    assert not (home / ".agents/skills/draft").is_symlink()
+
+
+def test_apply_before_setup_leaves_an_earlier_installs_copies_and_says_to_run_setup(
+    bakebook: bakefile.MyBakebook, private_apm: Path, home: Path
+) -> None:
+    _commit(
+        private_apm,
+        CURRENT,
+        [_deployed(GRILLING_LOCKED, "grilling"), _deployed(TIDY_LOCKED, "tidy")],
+    )
+    for name in ("grilling", "tidy"):
+        _install_before_the_library(home, name)
+    skills.write_deployed(skills.deployed_record(), {"grilling", "tidy"})
+    with patch.object(global_skills, "console") as console:
+        bakebook._apply()
+    assert (home / ".claude/skills/grilling/SKILL.md").is_file()
+    assert not (home / ".agents/skills/grilling").is_symlink()
+    warned = [c.args[0] for c in console.warning.call_args_list]
+    assert warned == [
+        (
+            "2 skills still sit in ~/.agents/skills from an install before the skill "
+            "library; run `bake setup-dev` to move them"
+        )
+    ]
+
+
+def _place(home: Path, text: str) -> Path:
+    """agent-home's placement manifest, in the form it is written there."""
+    manifest = home / "agent-home" / "placement-manifest"
+    manifest.parent.mkdir(parents=True, exist_ok=True)
+    manifest.write_text(text)
+    return manifest
+
+
+GRILLING_FOR_THE_USER = """# where each library skill lives
+library ~/.local/share/dotfiles/skill-library/.agents/skills
+
+[skills]
+grilling user
+tidy coo-main worker:implementer
+# unused
+
+[mcp]
+user worker:general -- /bin/server
+"""
+
+
+@pytest.fixture
+def placed(home: Path) -> Iterator[Path]:
+    manifest = _place(home, GRILLING_FOR_THE_USER)
+    with patch.object(
+        bakefile.MyBakebook, "_placement_manifest", return_value=manifest
+    ):
+        yield manifest
+
+
+def test_apply_links_only_the_user_group_at_user_level(
+    bakebook: bakefile.MyBakebook, home: Path, placed: Path
+) -> None:
+    del placed
+    _install(home, "tidy")
+    bakebook._apply()
+    assert _skill_entries(home, ".agents/skills") == ["grilling"]
+    assert _skill_entries(home, ".claude/skills") == ["grilling"]
+    assert (home / ".agents/skills/grilling").readlink() == Path(
+        "../../.local/share/dotfiles/skill-library/.agents/skills/grilling"
+    )
+    assert (_library(home) / "tidy/SKILL.md").is_file()
+
+
+def test_a_skill_leaving_the_user_group_loses_its_links_but_keeps_its_library_entry(
+    bakebook: bakefile.MyBakebook, home: Path, placed: Path
+) -> None:
+    placed.write_text(GRILLING_FOR_THE_USER.replace("tidy coo-main", "tidy user"))
+    _install(home, "tidy")
+    bakebook._apply()
+    assert _skill_entries(home, ".claude/skills") == ["grilling", "tidy"]
+    placed.write_text(GRILLING_FOR_THE_USER)
+    bakebook._apply()
+    assert _skill_entries(home, ".agents/skills") == ["grilling"]
+    assert _skill_entries(home, ".claude/skills") == ["grilling"]
+    assert (_library(home) / "tidy/SKILL.md").is_file()
+
+
+def test_apply_never_removes_a_real_folder_under_a_skill_outside_the_user_group(
+    bakebook: bakefile.MyBakebook, home: Path, placed: Path
+) -> None:
+    del placed
+    drafted = home / ".claude/skills/tidy"
+    drafted.mkdir(parents=True)
+    bakebook._apply()
+    assert drafted.is_dir() and not drafted.is_symlink()
+
+
+def test_with_the_placement_manifest_missing_apply_links_no_skill_and_warns_once(
+    bakebook: bakefile.MyBakebook, home: Path, placed: Path
+) -> None:
+    (_library(home) / "grilling").mkdir(parents=True)
+    placed.unlink()
+    with patch.object(global_skills, "console") as console:
+        bakebook._apply()
+    assert not (home / ".agents/skills/grilling").is_symlink()
+    assert not (home / ".claude/skills/grilling").is_symlink()
+    warned = [c.args[0] for c in console.warning.call_args_list]
+    assert warned == [
+        (
+            "Linking no skill at user level and removing none: the placement manifest "
+            "~/agent-home/placement-manifest is missing"
+        )
+    ]
+
+
+@pytest.mark.parametrize("text", ["", "[mcp]\nplaywright user -- npx x\n"])
+def test_with_a_placement_manifest_lacking_a_skills_section_apply_removes_no_link_and_warns_once(
+    bakebook: bakefile.MyBakebook, home: Path, placed: Path, text: str
+) -> None:
+    for name in ("grilling", "tidy"):
+        _install(home, name)
+    placed.write_text(text)
+    with patch.object(global_skills, "console") as console:
+        bakebook._apply()
+    assert _skill_entries(home, ".agents/skills") == ["grilling", "tidy"]
+    assert _skill_entries(home, ".claude/skills") == ["grilling", "tidy"]
+    warned = [c.args[0] for c in console.warning.call_args_list]
+    assert warned == [
+        (
+            "Linking no skill at user level and removing none: the placement manifest "
+            "~/agent-home/placement-manifest is unreadable or has no [skills] section"
+        )
+    ]
+    assert bakebook._skill_strays(set()) == []
+
+
+def test_apply_warns_about_a_user_group_skill_no_one_declares_but_not_a_tool_skill(
+    bakebook: bakefile.MyBakebook, home: Path, placed: Path
+) -> None:
+    placed.write_text(GRILLING_FOR_THE_USER + "\n[skills]\nghost user\norca-cli user\n")
+    with (
+        patch.object(bakefile.MyBakebook, "_get_tool_skills", return_value={ORCA_CLI}),
+        patch.object(global_skills, "console") as console,
+    ):
+        bakebook._apply()
+    warned = [c.args[0] for c in console.warning.call_args_list]
+    assert warned == [
+        (
+            "Not linking ghost at user level: the placement manifest's user group "
+            "names them, but no Global skill is declared by that name"
+        )
+    ]
+    assert _skill_entries(home, ".claude/skills") == ["grilling"]
+
+
+def test_tidy_names_a_user_level_link_outside_the_user_group(
+    bakebook: bakefile.MyBakebook, home: Path, placed: Path
+) -> None:
+    del placed
+    _install(home, "tidy")
+    strays = bakebook._skill_strays(set())
+    assert sorted((s.kind, s.name) for s in strays) == [
+        ("skill-link", "tidy"),
+        ("skill-link", "tidy"),
+    ]
+
+
+def test_a_tool_skill_declared_by_name_keeps_its_user_level_link(
+    bakebook: bakefile.MyBakebook, home: Path, placed: Path
+) -> None:
+    del placed
+    _install(home, "orca-cli")
+    with patch.object(bakefile.MyBakebook, "_get_tool_skills", return_value={ORCA_CLI}):
+        assert bakebook._unplaced_links({"grilling", "orca-cli"}) == []
+
+
+def test_apply_leaves_a_hand_made_link_to_a_library_skill_outside_the_user_group(
+    bakebook: bakefile.MyBakebook, home: Path, placed: Path
+) -> None:
+    del placed
+    (_library(home) / "tidy").mkdir(parents=True)
+    hand_made = home / ".agents/skills/tidy"
+    hand_made.parent.mkdir(parents=True)
+    hand_made.symlink_to(_library(home) / "tidy", target_is_directory=True)
+    bakebook._apply()
+    assert hand_made.is_symlink()

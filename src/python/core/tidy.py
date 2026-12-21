@@ -490,20 +490,29 @@ def ssh_key_strays(listing: str) -> list[Stray]:
 
 def skill_strays(
     home: Path,
+    lib_home: Path,
     declared: set[str],
     kept: set[str],
     apm_home: Path,
     tool_owned: Collection[str] = (),
+    unplaced: Collection[Path] = (),
 ) -> list[Stray]:
-    """Skill links that are broken, or Claude ones naming an undeclared skill, which Tidy removes; undeclared skill folders and apm's default folder, which it only names. A tool's skills are its own, never Strays."""
+    """Skill links that are broken, Claude or library ones naming an undeclared skill, or unplaced (user-level links outside the user group), which Tidy removes; undeclared skill folders and apm's default folder, which it only names. A tool's skills are its own, never Strays."""
     known = declared | kept
-    orphans = skills.orphan_links(home, known, tool_owned)
-    links = [Stray("skill-link", p.name, remove=(("rm", str(p)),)) for p in orphans]
+    orphans = skills.orphan_links(home, lib_home, known, tool_owned)
+    links = [
+        Stray("skill-link", p.name, remove=(("rm", str(p)),))
+        for p in dict.fromkeys((*orphans, *unplaced))
+    ]
     folders: dict[str, list[Path]] = {}
-    for where in (skills.AGENT_SKILLS, skills.CLAUDE_SKILLS):
-        if not (home / where).is_dir():
+    for where in (
+        home / skills.AGENT_SKILLS,
+        home / skills.CLAUDE_SKILLS,
+        lib_home / skills.AGENT_SKILLS,
+    ):
+        if not where.is_dir():
             continue
-        for entry in sorted((home / where).iterdir()):
+        for entry in sorted(where.iterdir()):
             if (
                 entry.name not in tool_owned
                 and entry not in orphans

@@ -340,6 +340,7 @@ __marimo__/
 .env*
 .playwright-mcp/
 .scratch
+.worktrees/
 
 # Your own entries go below
 # the Python template above ignores lib/; src/lib holds data read by src/bin scripts
