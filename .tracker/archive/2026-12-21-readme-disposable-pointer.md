@@ -1,0 +1,2 @@
+- **Stale steering**: `README.md`'s Disposable line under "Four homes" hand-copied the `AGENTS.md` Four homes bullet and had drifted, omitting `~/.aws/sso/cache` and `.scratch/`; it now points to the full list in `AGENTS.md`, which holds the only copy of the path list.
+- **Read**: `CONTRIBUTING.md`, `CODING_STANDARDS.md`, `docs/agents/debrief.md`, `docs/agents/steering.md`, `docs/agents/pstack/unslop.md`

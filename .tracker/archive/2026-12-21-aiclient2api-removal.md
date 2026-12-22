@@ -1,0 +1,3 @@
+- **Stale steering**: the last public-side AIClient2API mentions were the `src/bin/aiclient2api-{up,down,update}` launchers and the Disposable-home lines in `README.md` and `AGENTS.md`; a sweep of `mise.toml`, `fnox.toml`, `src/config/zsh/`, `docs/` and `bakefile.py` found no others, and all are removed.
+- **Repeated work**: removing a mention from the AGENTS.md `<rules>` editable block took two hand steps: the edit, then `bake mc lock` to re-record it in `bake.lock`.
+- **Read**: AGENTS.md, CONTRIBUTING.md, docs/agents/debrief.md

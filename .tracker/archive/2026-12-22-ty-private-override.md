@@ -1,0 +1,2 @@
+- **Automated checks**: public's `bake lint` runs `ty` over `private/` with public's `pyproject.toml`, so a `[[tool.ty.overrides]]` in `private/pyproject.toml` has no effect there and public's `pyproject.toml` needs its own copy with the `private/` path.
+- **Read**: `CODING_STANDARDS.md`, `docs/agents/debrief.md`

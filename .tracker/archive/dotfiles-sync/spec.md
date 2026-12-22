@@ -34,7 +34,7 @@ Status: ready-for-agent
 17. As the owner, I want sync-status to print a `next` step from a fixed rule, so that I know what to do without thinking.
 18. As the dotfiles-sync skill, I want `sync-status --json`, so that I decide my next step from one cheap call instead of many git commands.
 19. As the owner, I want to run `/dotfiles-sync` to land this machine's work on main, so that one command replaces the manual chain.
-20. As the owner, I want running `/dotfiles-sync` to count as my permission to commit what is uncommitted, squash merge and push main for that run, so that I am not asked for each step.
+20. As the owner, I want my asking for a sync (the words "sync dotfiles" or "sync all", or a typed `/sync-dotfiles`), not the skill starting, to count as my permission to commit what is uncommitted, squash merge and push main for that run, so that I am not asked for each step.
 21. As the owner, I want Sync to rebase the working branch onto origin/main first, so that landing never overwrites another machine's work.
 22. As the owner, I want Sync to stop and hand a rebase conflict to me, so that conflicts are resolved by a person.
 23. As the owner, I want Sync to write one Conventional Commit message from the whole diff and commit with it without asking, so that main's history and semantic-release's version bump are right without a stop per repo.
@@ -94,7 +94,7 @@ Status: ready-for-agent
     9. a CD run is in progress or failed: watch or report;
     10. otherwise: up to date.
 - **Bake commits and reports only.** Merging, PRs, conflicts, squash messages and CD watching are the skill's.
-- **dotfiles-sync:** a Global Own skill in the private companion, linked from the checkout per ADR 0004. It covers what the global `git-fetch` skill does for these two repos. Running it is the owner's permission for that run to commit everything uncommitted in both repos (through `bake -g commit`), squash merge into local main and push main, and to mark ready and squash merge a PR whose checks pass. A PR whose checks fail stays open for the owner.
+- **dotfiles-sync:** a Global Own skill in the private companion, linked from the checkout per ADR 0004. It covers what the global `git-fetch` skill does for these two repos. The owner asking for a sync (the words "sync dotfiles" or "sync all", or a typed `/sync-dotfiles`), not the skill starting, is the permission for that run to commit everything uncommitted in both repos (through `bake -g commit`), squash merge into local main and push main, and to mark ready and squash merge a PR whose checks pass. A PR whose checks fail stays open for the owner.
 - **Local path, per repo, private first:**
     1. Fetch and rebase the working branch onto origin/main; stop on a conflict.
     2. Write one Conventional Commit message from the whole diff and commit with it without asking.

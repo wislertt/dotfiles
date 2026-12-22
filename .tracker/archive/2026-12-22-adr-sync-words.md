@@ -1,0 +1,3 @@
+- **Stale steering**: `docs/adr/0005-work-lands-locally-by-default.md` and `.tracker/archive/dotfiles-sync/spec.md` said running Sync is the owner's permission; the owner asking for a sync is, and starting the skill is not.
+- **Stale steering**: `docs/adr/0005-work-lands-locally-by-default.md` carries two amendment sections, which `docs/agents/steering.md` says to fold into the decision in place.
+- **Read**: `docs/agents/steering.md`, `docs/agents/debrief.md`

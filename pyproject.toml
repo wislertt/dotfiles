@@ -24,6 +24,11 @@ known_first_party = ["src"]
 addopts = "--import-mode=importlib"
 pythonpath = ["."]
 
+[[tool.ty.overrides]]
+# the script loads src/lib modules through sys.path at run time
+include = ["private/src/lib/pr_ci_ready/__main__.py"]
+rules = { import-not-found = "ignore" }
+
 [tool.ty.src]
 # private lints its own bakebook against its own bakefile pin
 exclude = ["private/.tracker", "private/bakefile.py"]
