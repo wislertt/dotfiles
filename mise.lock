@@ -535,8 +535,8 @@ specifiers = ["latest"]
 repository = "github.com/azat-io/actions-up"
 
 [[tools."npm:oxfmt"]]
-version = "0.83.0"
-aube = { path = ".mise/locks/npm-oxfmt/0.83.0", digest = "sha256:1bc46e1d5ff8038ba265c18c8160d12397168d4f7ea6411f0ee5db32b7c1d3b9" }
+version = "0.84.0"
+aube = { path = ".mise/locks/npm-oxfmt/0.84.0", digest = "sha256:8a833c19a096554fca4db0b7c520ce1d9127d58c1683f53d32fcdd7acfda7885" }
 backend = "npm:oxfmt"
 specifiers = ["latest"]
 
@@ -544,10 +544,10 @@ specifiers = ["latest"]
 repository = "github.com/oxc-project/oxc"
 
 [[tools."pipx:bakefile"]]
-version = "0.0.134"
+version = "0.0.136"
 backend = "pipx:bakefile"
 specifiers = ["latest"]
-uv = { path = ".mise/locks/pipx-bakefile/0.0.134~f6281aaa", digest = "sha256:fa842644b466fb0501dc5b94e1d5cfd3272b8db96cd3f0cd71aad5acd3f5f87a" }
+uv = { path = ".mise/locks/pipx-bakefile/0.0.136~f6281aaa", digest = "sha256:c024373bdcd66c28c224b20c2fb65ef7594702792957fbc1ef0cd356347c4d50" }
 
 [tools."pipx:bakefile".options]
 extras = "locked"
