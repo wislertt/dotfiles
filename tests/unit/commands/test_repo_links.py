@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import subprocess
 from collections.abc import Callable, Generator, Iterator
@@ -433,7 +434,8 @@ def _empty_git_folder_in_a_repo(home: Path, folder: Path) -> None:
 @pytest.mark.parametrize(
     ("broken", "why"),
     [
-        (_git_file_to_nowhere, "not a git repository"),
+        # git's own words, which change between versions
+        (_git_file_to_nowhere, r"\S"),
         (_empty_git_folder_in_a_repo, "git reads it as part of"),
     ],
 )
@@ -449,14 +451,17 @@ def test_a_repo_git_cannot_use_is_skipped_and_named(
     broken(home, folder)
     links = {key: {"tdd"}, REPO: {"tdd"}}
     (warning,) = _apply(bakebook, links)
-    assert key in warning and why in warning
+    named = re.compile(
+        rf"(?:Linking no skill into|no skill is linked into) {re.escape(key)}: {why}"
+    )
+    assert named.search(warning)
     assert _links(repo) == _linked(home, "tdd")
     assert not (folder / ".agents").exists()
     exclude = home / ".git/info/exclude"
     assert not exclude.exists() or "dotfiles" not in exclude.read_text()
     with _listed(links):
         (failure,) = bakebook._global_skills_failures()
-    assert key in failure and why in failure
+    assert named.search(failure)
 
 
 @pytest.mark.parametrize(

@@ -1,0 +1,2 @@
+- **Automated checks**: `tests/unit/commands/test_repo_links.py` matched the text of a git error. Git 2.54.0 on macOS says "not a git repository" for a `.git` file that points nowhere; git 2.56.1 on the `ubuntu-26.04` runner says "gitfile does not point to a valid repository". The local checks passed and only the Linux CI jobs failed.
+- **Read**: `CODING_STANDARDS.md`, `docs/agents/debrief.md`
