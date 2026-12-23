@@ -9,7 +9,7 @@ script="$(readlink -f "${BASH_SOURCE[0]}")"
 repo="$(cd "${script%/*}/../.." && pwd)"
 
 if ! auth_token="$(bake -C "${repo}" secret get "${secret}")" || [[ -z "${auth_token}" ]]; then
-    echo "Error: ${secret} not available" >&2
+    echo "Error: ${secret} not available. Run the \`bake\` commands named above in ${repo}" >&2
     exit 1
 fi
 

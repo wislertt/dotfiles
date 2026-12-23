@@ -2,4 +2,5 @@
 - **Automated checks**: `global-fnox-empty` in `src/python/commands/lint.py` runs `fnox` on the real `~/.config/fnox/config.toml`; a run with a scratch `HOME` skips it, and then needs `MISE_CEILING_PATHS` above the worktree, or mise still walks up to the real `~/.config/mise`.
 - **Automated checks**: `bake lint` in a worktree with `private/` checked out reformats that submodule's `.mise/locks/npm-*` files with oxfmt.
 - **Repeated work**: a beta moves `uv.lock`, `mise.lock` and the renamed `.mise/locks/pipx-bakefile/<version>~<hash>/` folder by the steps in `.tracker/archive/2026-12-23-bakefile-0-0-136.md`, plus `specifiers` in `mise.lock`, since `latest` in `mise.toml` does not pick a beta.
+- **Navigation**: advice printed by `bake` names plain `bake setup-fnox`, which finds no bakefile outside the repo, so `src/bin/claude-glm` adds the repo folder; `tests/unit/bin/` holds tests of scripts in `src/bin/`.
 - **Read**: `CONTRIBUTING.md`, `CODING_STANDARDS.md`, `docs/agents/debrief.md`
