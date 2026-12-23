@@ -1,0 +1,3 @@
+- **Automated checks**: `src/python/commands/setup_update.py` removes bakelib steps by name, so a step bakefile renames makes every `bake setup-dev` exit 2, and no check here runs against a bakefile pre-release. Found by installing `bakefile[lib]==0.0.141b6.post46` in a scratch clone and comparing `bake setup-dev --plan` and `bake update --plan`.
+- **Repeated work**: in a new worktree, `uv sync --all-extras --all-groups --frozen` and `MISE_TRUSTED_CONFIG_PATHS=<worktree>` are enough to run `.venv/bin/bake` and `pytest`, without `mise trust`.
+- **Read**: `AGENTS.md`, `CONTRIBUTING.md`, `CODING_STANDARDS.md`, `docs/reference/four-times.md`, `docs/agents/debrief.md`

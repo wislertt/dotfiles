@@ -1,0 +1,2 @@
+- **Coding standards**: in `tests/unit/commands/test_setup_and_update.py`, a test that a step list's default tier is `platform` passed without our `set_default_tier` calls, because the locked bakelib already defaults to it. A test of an override must first set the upstream default to another value.
+- **Read**: `AGENTS.md`, `CODING_STANDARDS.md`, `docs/agents/debrief.md`
