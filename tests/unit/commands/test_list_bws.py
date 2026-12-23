@@ -3,7 +3,9 @@ import logging
 import os
 import stat
 import traceback
+from collections.abc import Iterator
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -37,9 +39,10 @@ SECRETS = [
 
 
 @pytest.fixture
-def token(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("FNOX_BWS_ACCESS_TOKEN", TOKEN)
-    monkeypatch.delenv("BWS_ACCESS_TOKEN", raising=False)
+def token() -> Iterator[None]:
+    seeds = {"FNOX_BWS_ACCESS_TOKEN": TOKEN}
+    with patch.object(bakefile.MyBakebook, "get_seed_secrets", return_value=seeds):
+        yield
 
 
 class FakeBws:
@@ -153,11 +156,12 @@ def test_no_value_or_note_is_ever_shown(
 
 
 def test_missing_token_says_how_to_store_it(
-    bakebook: bakefile.MyBakebook, monkeypatch: pytest.MonkeyPatch
+    bakebook: bakefile.MyBakebook,
 ) -> None:
-    for name in ("FNOX_BWS_ACCESS_TOKEN", "BWS_ACCESS_TOKEN"):
-        monkeypatch.delenv(name, raising=False)
-    with pytest.raises(SystemExit, match="No Bitwarden access token"):
+    with (
+        patch.object(bakefile.MyBakebook, "get_seed_secrets", return_value={}),
+        pytest.raises(SystemExit, match="No Bitwarden access token"),
+    ):
         bakebook.list_bws()
 
 

@@ -27,7 +27,7 @@ wheels = [
 
 [[package]]
 name = "bakefile"
-version = "0.0.136"
+version = "0.0.141b5.post11"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "beautysh" },
@@ -42,9 +42,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "uv" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b2/38/1791da68226f9f86efc4a491ec24af29182e94174f076e71f165e03c6e36/bakefile-0.0.136.tar.gz", hash = "sha256:bda3f1a91ae4ff48643a3b838c9400f3f9967ef7119ec91fdf17449d98b9af66", size = 381455, upload-time = "2026-12-23T00:22:14.214Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/62/f1/543c84d15edfe595e73036667da505697d1d30de9f8b62389e5bca29b18c/bakefile-0.0.141b5.post11.tar.gz", hash = "sha256:815bdcb2a8964be297d5653c92458138fccb3b0dab25583187bf292c5e8af776", size = 410752, upload-time = "2026-12-23T23:20:16.1Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f0/7c/db14a0ec7d549eb5de6a0b2dba2864a64bdb03999e774d39c6422c7d804e/bakefile-0.0.136-py3-none-any.whl", hash = "sha256:466b13eb68fcf4f4a107fd8b11d2baed3b2fdb9209ea862e3082f4fdf614b3a7", size = 429412, upload-time = "2026-12-23T00:22:12.817Z" },
+    { url = "https://files.pythonhosted.org/packages/37/2c/bc87da7f7b129ca8f1aec1f15504eaca2c92628c426761b6844c4a4943a8/bakefile-0.0.141b5.post11-py3-none-any.whl", hash = "sha256:1b3f07a7d887aae94df08a5a60b25d1ee363421e169e65d91fd048f3f9b8c831", size = 458802, upload-time = "2026-12-23T23:20:14.307Z" },
 ]
 
 [package.optional-dependencies]
@@ -52,6 +52,7 @@ lib = [
     { name = "keyring" },
     { name = "pathspec" },
     { name = "tenacity" },
+    { name = "tomlkit" },
     { name = "zerv-version" },
 ]
 
@@ -300,7 +301,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "bakefile", extras = ["lib"], specifier = ">=0.0.113" },
+    { name = "bakefile", extras = ["lib"], specifier = "==0.0.141b5.post11" },
     { name = "identify", specifier = ">=2.6.20" },
     { name = "pyyaml", specifier = ">=6" },
     { name = "typer", specifier = ">=0.15.0" },
@@ -789,6 +790,15 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/1c/b8/63a75cfb27a17c38550e44025d3a6e7be64516fd8608a3b75703bf37d81b/tomli-2.5.0-cp315-cp315t-win_amd64.whl", hash = "sha256:f3fcbc57b1791fa6cbe5d8434179d51de12be1a4811469529f47f6e7487a2571", size = 117281, upload-time = "2026-10-07T12:23:34.648Z" },
     { url = "https://files.pythonhosted.org/packages/72/01/e8c1debb2173973372934c68fc8e46170ab60ef23ed4592dff4dec6e8993/tomli-2.5.0-cp315-cp315t-win_arm64.whl", hash = "sha256:d2ba24db8a9376921b5e87b4762b9adb0f3f1deaea68f2b8b0bb2c11efb9c3e7", size = 115069, upload-time = "2026-10-07T12:23:35.77Z" },
     { url = "https://files.pythonhosted.org/packages/60/3f/3e3f8fd0919249b0200c80fbc4f9a1e70be19f9883da71dfb7f8b9ab8aca/tomli-2.5.0-py3-none-any.whl", hash = "sha256:32a7b79ac57a2e83670ce329ccf675798bc5a2094783a63676866b70503f2e2b", size = 14765, upload-time = "2026-10-07T12:23:36.875Z" },
+]
+
+[[package]]
+name = "tomlkit"
+version = "0.15.3"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/c9/85/4a7c68111c057a6498f5bc721ef93b388b420bb31d7020759f18a5f0c2ec/tomlkit-0.15.3.tar.gz", hash = "sha256:b3c3020ec1a4bd469d12e31fb4da938e7f6ba758cdbec3fd9047db63120eaf81", size = 204435, upload-time = "2026-11-24T07:21:10.422Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/c3/49/6b0a22e69c844c0b18cb66c206bdd791693d0cf845badc5f84e6448f2192/tomlkit-0.15.3-py3-none-any.whl", hash = "sha256:a83ce6de3b648e68dd9b50aabadad749ba823eb58b1d026f3c0a283c4767a9c1", size = 55467, upload-time = "2026-11-24T07:21:11.239Z" },
 ]
 
 [[package]]

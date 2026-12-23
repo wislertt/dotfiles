@@ -1,0 +1,5 @@
+- **Automated checks**: an upgrade of bakefile that changes the managed templates makes `managed-content-drift` refuse an `AGENTS.md` edited before `bake mc sync` ran, so run `bake mc sync` first and edit the file after it.
+- **Automated checks**: `global-fnox-empty` in `src/python/commands/lint.py` runs `fnox` on the real `~/.config/fnox/config.toml`; a run with a scratch `HOME` skips it, and then needs `MISE_CEILING_PATHS` above the worktree, or mise still walks up to the real `~/.config/mise`.
+- **Automated checks**: `bake lint` in a worktree with `private/` checked out reformats that submodule's `.mise/locks/npm-*` files with oxfmt.
+- **Repeated work**: a beta moves `uv.lock`, `mise.lock` and the renamed `.mise/locks/pipx-bakefile/<version>~<hash>/` folder by the steps in `.tracker/archive/2026-12-23-bakefile-0-0-136.md`, plus `specifiers` in `mise.lock`, since `latest` in `mise.toml` does not pick a beta.
+- **Read**: `CONTRIBUTING.md`, `CODING_STANDARDS.md`, `docs/agents/debrief.md`

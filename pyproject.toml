@@ -3,7 +3,7 @@ name = "dotfiles"
 version = "0.0.0"
 requires-python = ">=3.14"
 dependencies = [
-  "bakefile[lib]>=0.0.113",
+  "bakefile[lib]==0.0.141b5.post11",
   "identify>=2.6.20",
   "pyyaml>=6",
   "typer>=0.15.0"
