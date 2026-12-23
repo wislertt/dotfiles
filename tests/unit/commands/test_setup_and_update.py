@@ -89,6 +89,11 @@ def test_platform_step_runs_no_blanket_brew_upgrade(
     assert fake_ctx.commands == _bundles(fake_ctx) + _removals(fake_ctx)
 
 
+def test_a_plain_run_reaches_the_platform_tier(bakebook: bakefile.MyBakebook) -> None:
+    assert bakebook._get_setup_dev_steps().default_tier == "platform"
+    assert bakebook._get_update_steps().default_tier == "platform"
+
+
 def test_setup_tools_never_upgrade(
     bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx, fake_repo: Path
 ) -> None:
