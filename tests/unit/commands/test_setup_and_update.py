@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 from bake.ui.look import MARKS
 from bake.utils.settings import PlatformType
+from bakelib.spaces.base import _tools
 
 from src.python import bakefile
 from src.python.commands import setup_update
@@ -89,7 +90,11 @@ def test_platform_step_runs_no_blanket_brew_upgrade(
     assert fake_ctx.commands == _bundles(fake_ctx) + _removals(fake_ctx)
 
 
-def test_a_plain_run_reaches_the_platform_tier(bakebook: bakefile.MyBakebook) -> None:
+def test_a_plain_run_reaches_the_platform_tier(
+    bakebook: bakefile.MyBakebook, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(_tools, "SETUP_DEV_DEFAULT_TIER", "tools")
+    monkeypatch.setattr(_tools, "UPDATE_DEFAULT_TIER", "tools")
     assert bakebook._get_setup_dev_steps().default_tier == "platform"
     assert bakebook._get_update_steps().default_tier == "platform"
 
