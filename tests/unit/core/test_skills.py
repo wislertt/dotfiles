@@ -211,55 +211,6 @@ def test_drift_reports_a_manifest_with_different_declarations(tmp_path: Path) ->
     )
 
 
-SKILLS_AND_MCP = """[skills]
-grilling user
-tdd coo-main # not user
-
-[cluster-overrides]
-user grilling
-tdd user
-
-[mcp]
-playwright user -- npx @playwright/mcp
-"""
-
-
-@pytest.mark.parametrize(
-    ("text", "group"),
-    [
-        (SKILLS_AND_MCP, {"grilling"}),
-        ("[skills]\ntdd coo-main\n", set()),
-        ("", None),
-        ("grilling user\n", None),
-        ("[mcp]\nplaywright user -- npx @playwright/mcp\n", None),
-    ],
-    ids=[
-        "user-only-in-skills",
-        "skills-with-no-user",
-        "empty",
-        "no-section",
-        "no-skills-section",
-    ],
-)
-def test_user_group_reads_only_the_skills_section(
-    tmp_path: Path, text: str, group: set[str] | None
-) -> None:
-    manifest = tmp_path / "placement-manifest"
-    manifest.write_text(text)
-    assert skills.user_group(manifest) == group
-
-
-def test_user_group_is_none_for_a_missing_file_a_folder_or_undecodable_bytes(
-    tmp_path: Path,
-) -> None:
-    undecodable = tmp_path / "undecodable"
-    undecodable.write_bytes(b"[skills]\n\xff\xfe user\n")
-    folder = tmp_path / "folder"
-    folder.mkdir()
-    for manifest in (tmp_path / "missing", folder, undecodable):
-        assert skills.user_group(manifest) is None
-
-
 def _link(link: Path, target: Path) -> Path:
     link.parent.mkdir(parents=True, exist_ok=True)
     link.symlink_to(target, target_is_directory=True)

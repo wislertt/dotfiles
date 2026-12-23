@@ -497,7 +497,7 @@ def skill_strays(
     tool_owned: Collection[str] = (),
     unplaced: Collection[Path] = (),
 ) -> list[Stray]:
-    """Skill links that are broken, Claude or library ones naming an undeclared skill, or unplaced (user-level links outside the user group), which Tidy removes; undeclared skill folders and apm's default folder, which it only names. A tool's skills are its own, never Strays."""
+    """Skill links that are broken, Claude or library ones naming an undeclared skill, or unplaced (user-level links of skills not on the user-level list), which Tidy removes; undeclared skill folders and apm's default folder, which it only names. A tool's skills are its own, never Strays."""
     known = declared | kept
     orphans = skills.orphan_links(home, lib_home, known, tool_owned)
     links = [

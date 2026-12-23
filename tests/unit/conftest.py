@@ -81,6 +81,14 @@ def plain_console(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(console, "no_color", True)
 
 
+@pytest.fixture(autouse=True)
+def no_repo_links(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    # the private list and the link record name real repos: no test may reach either
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    with patch.object(bakefile.MyBakebook, "_get_repo_links", return_value={}):
+        yield
+
+
 @pytest.fixture
 def failed_with(
     capsys: pytest.CaptureFixture[str],

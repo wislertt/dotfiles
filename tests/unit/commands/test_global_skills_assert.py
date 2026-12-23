@@ -42,7 +42,7 @@ def home(
             bakefile.MyBakebook, "_get_global_skills", return_value={GRILLING, TDD}
         ),
         patch.object(bakefile.MyBakebook, "_get_own_skills", return_value=set()),
-        patch.object(bakefile.MyBakebook, "_placement_manifest", return_value=None),
+        patch.object(bakefile.MyBakebook, "_get_user_level_skills", return_value=None),
     ):
         yield home
 
@@ -344,23 +344,20 @@ def test_a_package_is_checked_by_each_skill_its_lock_deploys(
 
 @pytest.fixture
 def grilling_for_the_user(home: Path) -> Iterator[Path]:
-    manifest = home / "agent-home" / "placement-manifest"
-    manifest.parent.mkdir(parents=True)
-    manifest.write_text("[skills]\ngrilling user\ntdd coo-main\n")
     with patch.object(
-        bakefile.MyBakebook, "_placement_manifest", return_value=manifest
+        bakefile.MyBakebook, "_get_user_level_skills", return_value={"grilling"}
     ):
         yield home
 
 
-def test_a_skill_outside_the_user_group_passes_with_no_user_level_link(
+def test_an_unlisted_skill_passes_with_no_user_level_link(
     bakebook: bakefile.MyBakebook, grilling_for_the_user: Path
 ) -> None:
     bakebook._apply()
     assert not (grilling_for_the_user / ".agents/skills/tdd").exists()
 
 
-def test_apply_reports_a_real_folder_at_user_level_for_a_skill_outside_the_user_group(
+def test_apply_reports_a_real_folder_at_user_level_for_an_unlisted_skill(
     bakebook: bakefile.MyBakebook,
     grilling_for_the_user: Path,
     capsys: pytest.CaptureFixture[str],
@@ -369,19 +366,8 @@ def test_apply_reports_a_real_folder_at_user_level_for_a_skill_outside_the_user_
     copy.mkdir(parents=True)
     _apply_fails(bakebook)
     err = capsys.readouterr().err
-    assert "~/.claude/skills/tdd is at user level, outside the user group" in err
+    assert (
+        "~/.claude/skills/tdd is at user level, but tdd is not on the user-level list"
+        in err
+    )
     assert "grilling" not in err
-
-
-def test_a_placement_manifest_with_no_skills_section_skips_the_user_level_checks(
-    bakebook: bakefile.MyBakebook, home: Path
-) -> None:
-    bakebook._apply()
-    manifest = home / "agent-home" / "placement-manifest"
-    manifest.parent.mkdir(parents=True)
-    manifest.write_text("[mcp]\n")
-    with patch.object(
-        bakefile.MyBakebook, "_placement_manifest", return_value=manifest
-    ):
-        bakebook._apply()
-    assert (home / ".claude/skills/tdd").is_symlink()

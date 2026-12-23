@@ -99,16 +99,20 @@ A source repo declared whole, so it installs every skill its package lists (a Cl
 _Avoid_: Plugin (a Claude Code plugin is installed by Claude Code, not by apm), skill set
 
 **Global skill**:
-A skill useful in any repo, so it is installed in the Skill library once per machine and placed by agent-home's manifest. Only these dotfiles (the public repo and its private companion) declare Global skills; any other repo declares Repo skills.
+A skill useful in any repo, so it is installed in the Skill library once per machine and linked where the User-level list and the Repo link lists say. Only these dotfiles (the public repo and its private companion) declare Global skills; any other repo declares Repo skills.
 _Avoid_: User skill, personal skill
 
-**Skill library**:
-The folder that holds every Global skill and that no agent host scans: `$XDG_DATA_HOME/dotfiles/skill-library/.agents/skills` (default under `~/.local/share`). Setup installs Upstream skills into it, and Apply links Own skills into it from the private checkout and Tool skills from where their tool installs them. Agents see a library skill only through a link: Apply links each skill in the Placement manifest's `user` group into `~/.agents/skills` and on to `~/.claude/skills` (ADR 0006).
-_Avoid_: Skill store, skill cache
+**User-level list**:
+The Global skills that every session on the machine sees. Apply links only these at user level and removes the user-level links it made for the rest; the private companion declares the list (`USER_SKILLS`). With no private companion there is no list and Apply links every library skill. An empty list links none.
+_Avoid_: User group, Placement manifest
 
-**Placement manifest**:
-agent-home's plain file that assigns each Global skill to the groups that use it. Apply links only its `user` group at user level and removes the user-level links of every other library skill; the private companion names its path. With no path named, Apply links every library skill; with the file missing, unreadable or without a `[skills]` section, none, it removes none, and it warns. A `[skills]` section with no `user` line is an empty group.
-_Avoid_: Skill manifest (that is the install list), levels
+**Repo link list**:
+The library skills that the private companion lists for one repo (`REPO_LINKS`, keyed `owner/name`). Apply links them into that repo's main checkout, outside its git, and removes them when their line goes (ADR 0007). The repo declares and commits nothing, unlike with a Repo skill. With no private companion there is none.
+_Avoid_: Repo skills, project skills
+
+**Skill library**:
+The folder that holds every Global skill and that no agent host scans: `$XDG_DATA_HOME/dotfiles/skill-library/.agents/skills` (default under `~/.local/share`). Setup installs Upstream skills into it, and Apply links Own skills into it from the private checkout and Tool skills from where their tool installs them. Agents see a library skill only through a link: Apply links each skill on the User-level list into `~/.agents/skills` and on to `~/.claude/skills`, and each skill on a Repo link list into that repo (ADR 0007).
+_Avoid_: Skill store, skill cache
 
 **Repo skill**:
 A skill tied to a stack, tool or domain that only some repos have, so each repo that needs it declares it and installs it.

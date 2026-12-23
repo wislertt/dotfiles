@@ -21,4 +21,6 @@ Alternatives rejected:
 
 ## Amendment: user level holds only the user group
 
+Superseded by ADR 0007.
+
 Apply now links into `~/.agents/skills` (and on to `~/.claude/skills`) only the skills in the `user` group of agent-home's placement manifest, whose path the private companion names, and removes the user-level links Apply made for every other library skill; the library entries and the skills' sources stay. The Assert checks the user-level links of the user group only, and fails on anything at user level under the name of a skill outside it. With the manifest missing (agent-home not cloned yet), unreadable or without a `[skills]` section, Apply links no skill at user level, removes no user-level link, skips the Assert's user-level checks and warns once; a `[skills]` section with no `user` line is an empty group, so Apply removes every user-level link it made; with no path named (the public repo alone), it links every library skill as before. Orca's Tool skills stay at user level, where Orca links them itself. Reverting this amendment's commit and running `bake apply` brings every skill back to user level.

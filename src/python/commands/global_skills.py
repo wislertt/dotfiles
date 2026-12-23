@@ -1,4 +1,5 @@
 from collections import Counter
+from collections.abc import Collection, Mapping
 from functools import partial
 from pathlib import Path
 
@@ -6,7 +7,7 @@ from bake import console
 from bakelib import LintStep, LintSteps
 
 from src.python.commands.machine import MachineMixin
-from src.python.core import repo, skills
+from src.python.core import repo, repo_links, skills
 from src.python.core import tidy as tidy_core
 
 
@@ -30,9 +31,13 @@ class GlobalSkillsMixin(MachineMixin):
     def _get_own_skills(self) -> set[skills.OwnSkill]:
         return set()
 
-    def _placement_manifest(self) -> Path | None:
-        """agent-home's placement manifest, whose `user` group is all Apply links at user level; None links every skill there."""
+    def _get_user_level_skills(self) -> set[str] | None:
+        """The user-level list: all Apply links at user level; None links every library skill there."""
         return None
+
+    def _get_repo_links(self) -> Mapping[str, Collection[str]]:
+        """Library skills linked into each repo (`owner/name`); Apply links them into its main checkout."""
+        return {}
 
     def _own_folder(self, name: str) -> Path:
         return repo.ROOT / "private" / skills.OWN_SKILLS / name
@@ -170,7 +175,7 @@ class GlobalSkillsMixin(MachineMixin):
         names = sorted(
             self._installed_skill_names(self._apm_home()) | {s.name for s in own}
         )
-        user = self._user_skills(set(names), warn=True) or set()
+        user = self._user_level(set(names), warn=True)
         earlier = skills.read_deployed(skills.deployed_record())
         not_moved = []
         for name in names:
@@ -194,34 +199,24 @@ class GlobalSkillsMixin(MachineMixin):
                     f"Not linking skill {name}: ~/.claude/skills/{name} is something else"
                 )
         self._remove_orphan_skill_links()
+        repo_links.apply(
+            home,
+            lib_home,
+            self._get_repo_links(),
+            info=console.info,
+            warn=console.warning,
+        )
 
-    def _user_skills(
-        self, declared: set[str], *, warn: bool = False
-    ) -> set[str] | None:
-        """The declared skills linked at user level; None while the placement manifest is missing or invalid, when Apply links none and removes none."""
-        if (manifest := self._placement_manifest()) is None:
+    def _user_level(self, declared: set[str], *, warn: bool = False) -> set[str]:
+        """The declared skills linked at user level."""
+        if (listed := self._get_user_level_skills()) is None:
             return declared
-        group = skills.user_group(manifest)
-        if group is None:
-            if warn:
-                why = (
-                    "is missing"
-                    if not manifest.exists()
-                    else "is unreadable or has no [skills] section"
-                )
-                console.warning(
-                    "Linking no skill at user level and removing none: the placement manifest "
-                    f"{skills.shown(manifest, Path.home())} {why}"
-                )
-            return None
-        # Orca links its own skills at user level
-        tool_owned = {s.name for s in self._get_tool_skills()}
-        if warn and (unknown := sorted(group - declared - tool_owned)):
+        if warn and (unknown := sorted(listed - declared)):
             console.warning(
-                f"Not linking {', '.join(unknown)} at user level: "
-                "the placement manifest's user group names them, but no Global skill is declared by that name"
+                f"Not linking {', '.join(unknown)} at user level: the user-level list "
+                "names it, but no Global skill is declared by that name"
             )
-        return group & declared
+        return listed & declared
 
     def _declared_skill_names(self) -> set[str]:
         """Skills in the bakebook or deployed by the lock."""
@@ -230,7 +225,7 @@ class GlobalSkillsMixin(MachineMixin):
         }
 
     def _remove_orphan_skill_links(self) -> None:
-        """Removes the links Tidy would (of undeclared skills, and user-level ones outside the user group), so a skill dropped from the bakebook or the user group leaves no link behind."""
+        """Removes the links Tidy would (of undeclared skills, and user-level ones of unlisted skills), so a skill dropped from the bakebook or the user-level list leaves no link behind."""
         home, declared = Path.home(), self._declared_skill_names()
         tool_owned = {s.name for s in self._get_tool_skills()}
         # a declared skill's broken link waits for Setup to install it, and the Assert names it
@@ -252,16 +247,15 @@ class GlobalSkillsMixin(MachineMixin):
             console.info(
                 f"Removed skill link {skills.shown(link, home)}: "
                 + (
-                    "not in the user group"
+                    "not on the user-level list"
                     if link.name in declared
                     else "broken or undeclared"
                 )
             )
 
     def _unplaced_links(self, declared: set[str]) -> list[Path]:
-        """User-level links of declared skills outside the placement manifest's user group; none while it is missing or invalid."""
-        if (user := self._user_skills(declared)) is None:
-            return []
+        """User-level links of declared skills that are not on the user-level list."""
+        user = self._user_level(declared)
         tool_owned = {s.name for s in self._get_tool_skills()}
         own = {s.name: self._own_folder(s.name) for s in self._get_own_skills()}
         return skills.unplaced_links(
@@ -278,6 +272,7 @@ class GlobalSkillsMixin(MachineMixin):
                     "global-skills": check(self._lint_global_skills),
                     "skills-declared-once": check(self._lint_skills_declared_once),
                     "own-skills": check(self._lint_own_skills),
+                    "skill-lists": check(self._lint_skill_lists),
                 }
             )
         )
@@ -312,6 +307,39 @@ class GlobalSkillsMixin(MachineMixin):
             )
             raise SystemExit(1)
 
+    def _lint_skill_lists(self) -> None:
+        listed = self._get_user_level_skills() or set()
+        linked = self._get_repo_links()
+        declared = self._declared_skill_names()
+        tool_owned = {s.name for s in self._get_tool_skills()}
+        errors = []
+        if unknown := sorted(listed - declared - tool_owned):
+            errors.append(
+                f"The user-level list names no declared Global skill: {', '.join(unknown)}"
+            )
+        if tools := sorted(listed & tool_owned):
+            errors.append(
+                f"Tool skill on the user-level list, which its tool links itself: {', '.join(tools)}"
+            )
+        for key, names in sorted(linked.items()):
+            if not repo_links.KEY.fullmatch(key):
+                errors.append(f"A repo link list's key is not owner/name: {key}")
+            if unknown := sorted(set(names) - declared - tool_owned):
+                errors.append(
+                    f"The repo link list of {key} names no declared Global skill: {', '.join(unknown)}"
+                )
+            if both := sorted(set(names) & listed):
+                errors.append(
+                    f"On the user-level list and in the repo link list of {key}: {', '.join(both)}"
+                )
+        self._fail_lint(errors)
+
+    def _fail_lint(self, errors: list[str]) -> None:
+        for error in errors:
+            console.error(error, markup=False, highlight=False)
+        if errors:
+            raise SystemExit(1)
+
     def _skill_strays(self, kept: set[str]) -> list[tidy_core.Stray]:
         # apm can't see Strays at user scope, so the folders are compared here
         return tidy_core.skill_strays(
@@ -331,7 +359,7 @@ class GlobalSkillsMixin(MachineMixin):
         failures: list[str] = []
         own = {s.name: self._own_folder(s.name) for s in self._get_own_skills()}
         installed = self._installed_skill_names(self._apm_home())
-        user = self._user_skills(installed | set(own))
+        user = self._user_level(installed | set(own))
         for name in sorted(installed | set(own)):
             if not (library / name).is_dir():
                 failures.append(
@@ -342,9 +370,10 @@ class GlobalSkillsMixin(MachineMixin):
                 lib_home,
                 name,
                 own.get(name),
-                at_user_level=None if user is None else name in user,
+                at_user_level=name in user,
             ):
                 failures.append(failure)
+        failures += repo_links.failures(home, lib_home, self._get_repo_links())
         if self._get_global_skills():
             failures += self._global_skills_audit_failures()
         return failures
@@ -356,17 +385,14 @@ class GlobalSkillsMixin(MachineMixin):
         name: str,
         own_folder: Path | None,
         *,
-        at_user_level: bool | None,
+        at_user_level: bool,
     ) -> str | None:
         if own_folder and (
             failure := skills.own_link_failure(home, lib_home, name, own_folder)
         ):
             return failure
-        # the placement manifest is missing or invalid, so Apply left user level as it was
-        if at_user_level is None:
-            return None
         if not at_user_level:
-            return skills.outside_user_group_failure(home, name)
+            return skills.unlisted_user_link_failure(home, name)
         if failure := skills.agent_link_failure(home, lib_home, name):
             return failure
         return skills.claude_link_failure(home, name)

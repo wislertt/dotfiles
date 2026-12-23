@@ -284,23 +284,6 @@ def move_into_library(home: Path, lib_home: Path, names: Iterable[str]) -> list[
     return moved
 
 
-def user_group(manifest: Path) -> set[str] | None:
-    """The skills agent-home's placement manifest puts in the `user` group; None when the file is missing, unreadable or has no `[skills]` section."""
-    try:
-        text = manifest.read_text()
-    except OSError, UnicodeDecodeError:
-        return None
-    section, names, has_skills = None, set(), False
-    for line in text.splitlines():
-        words = line.partition("#")[0].split()
-        if len(words) == 1 and words[0].startswith("["):
-            section = words[0]
-            has_skills = has_skills or section == "[skills]"
-        elif section == "[skills]" and "user" in words[1:]:
-            names.add(words[0])
-    return names if has_skills else None
-
-
 def unplaced_links(
     home: Path, lib_home: Path, names: Iterable[str], own: Mapping[str, Path]
 ) -> list[Path]:
@@ -399,11 +382,11 @@ def claude_link_failure(home: Path, name: str) -> str | None:
     return None
 
 
-def outside_user_group_failure(home: Path, name: str) -> str | None:
-    """Why the skill, placed outside the user group, still shows at user level, if it does."""
+def unlisted_user_link_failure(home: Path, name: str) -> str | None:
+    """Why a skill that is not on the user-level list still shows at user level, if it does."""
     for folder in (AGENT_SKILLS, CLAUDE_SKILLS):
         if (home / folder / name).is_symlink() or (home / folder / name).exists():
-            return f"~/{folder / name} is at user level, outside the user group"
+            return f"~/{folder / name} is at user level, but {name} is not on the user-level list"
     return None
 
 

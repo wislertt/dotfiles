@@ -1,0 +1,13 @@
+# Dotfiles says where each Global skill is linked
+
+Supersedes ADR 0006's amendment (user level holds only the user group).
+
+Apply links into `~/.agents/skills` (and on to `~/.claude/skills`) only the skills on the user-level list, which the private companion declares as `USER_SKILLS` in the module that declares its Own and Tool skills. It removes the user-level links Apply made for every other library skill; the library entries and the skills' sources stay. The Assert checks the user-level links of the listed skills, and fails on anything at user level under the name of another declared skill. With no private companion there is no list, so Apply links every library skill. An empty list links none. Orca's Tool skills stay off the list, because Orca links them at user level itself. `bake lint` fails on a listed name no Global skill declares and on a listed Tool skill.
+
+The list used to be read from a file of another repo, so dotfiles depended on a checkout it should know nothing about, and Apply needed a state for that file being missing.
+
+## Repo links
+
+The private companion also declares, per repo, the library skills linked into that repo (`REPO_LINKS`, keyed `owner/name`, found at `~/vault/repos/<owner>/<name>`). Apply links them into the main checkout only and lists each link in a marked block of the repo's `info/exclude`, so the repo's git shows nothing and a teammate never sees them. It records each link it made or adopted in the state folder, and removes a link only when the record names it, it still points where Apply pointed it, it still points into the skill library (Claude's link through the `.agents/skills` one) and the list no longer wants it. It never replaces or removes a committed path, a real file or folder, or a link elsewhere: the repo's own skill wins, with a warning and an Assert failure, and Apply adopts and records nothing new under that name. With the record lost or unreadable Apply removes no link, and keeps the exclude line of each link that still points into the library. A listed repo git cannot use, or reads as part of another one, gets a warning with git's reason and is skipped, and the Assert names it.
+
+Limit: a repo that commits its own `.claude/skills` hides the main checkout's links from its worktrees, which list the committed skills only. A repo that commits none gets the linked skills in its worktrees too, through Claude Code's fallback to the main checkout. A release of Claude Code could change that fallback. Linking each worktree, or a git hook per repo, was rejected: both add links that stop the tooling that removes a finished worktree.
