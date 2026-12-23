@@ -118,11 +118,12 @@ class SetupUpdateMixin(
 
     def _get_setup_dev_steps(self, **options: object) -> SetupDevSteps:
         steps = super()._get_setup_dev_steps(**options)
-        # bakelib's brew steps run a blanket `brew upgrade`, and Homebrew holds only the Brewfiles;
-        # `uv python upgrade` belongs to Update
-        steps.remove(
-            "brew-update", "brew-upgrade", "brew-cleanup", "mise", "uv-python-upgrade"
-        )
+        # bakelib's brew steps run a blanket `brew upgrade`, and Homebrew holds only the Brewfiles
+        steps.remove("brew-update", "brew-upgrade", "brew-cleanup", "mise")
+        # TODO: drop the old name uv-python-upgrade once uv.lock has the bakefile release that renames it; `uv python upgrade` belongs to Update
+        steps.remove(*({"uv-python-upgrade", "uv-python-install"} & steps.keys()))
+        # a plain run sets up the whole machine, while bakelib's default may stop at tools
+        steps.set_default_tier("platform")
         platform = partial(SetupDevStep, tier="platform", at="platform")
         project = partial(SetupDevStep, at="project")
         return steps.add(
@@ -145,6 +146,7 @@ class SetupUpdateMixin(
     def _get_update_steps(self, **options: object) -> UpdateSteps:
         steps = super()._get_update_steps(**options)
         steps.remove("brew-update", "brew-upgrade")
+        steps.set_default_tier("platform")
         tools = partial(UpdateStep, tier="tools", at="tools")
         return steps.add(
             {
