@@ -1,13 +1,11 @@
 import re
 from pathlib import Path
 from typing import Annotated
-from unittest.mock import patch
 
 import typer
 from bake import command, console
 from bakelib import FnoxSpace
-from bakelib.refreshable_cache.fnox import run_fnox, seed_secret_in_env
-from bakelib.spaces.misc import fnox as fnox_space
+from bakelib.refreshable_cache import SecretError
 
 from src.python.commands.global_skills import GlobalSkillsMixin
 from src.python.commands.macos_settings import MacosSettingsMixin
@@ -15,7 +13,7 @@ from src.python.commands.secrets import SECRET_KEYS
 from src.python.core import claude_settings, repo
 
 
-class ApplyMixin(MacosSettingsMixin, GlobalSkillsMixin, FnoxSpace[str | None]):
+class ApplyMixin(MacosSettingsMixin, GlobalSkillsMixin, FnoxSpace):
     @command()
     def apply(
         self,
@@ -108,30 +106,24 @@ class ApplyMixin(MacosSettingsMixin, GlobalSkillsMixin, FnoxSpace[str | None]):
         console.success("Assert passed")
 
     def _bakelib_assert_failures(self) -> list[str]:
-        # bakelib's age-key assert only prints, so collect what it reports
-        failures: list[str] = []
-        with (
-            patch.object(fnox_space.console, "error", side_effect=failures.append),
-            patch.object(fnox_space.console, "cmd"),
-        ):
+        try:
             self._assert_age_key()
-        vault = self.vault()
-        failures += [
-            f"seed secret {name} not set"
+            seeds = self.get_seed_secrets()
+        except SecretError as error:
+            return [error.message]
+        return [
+            f"seed secret {name} not set: run `bake setup-fnox`"
             for name in self.fnox_seed_secrets
-            if not (seed_secret_in_env(name) or vault.has_value(name))
+            if name not in seeds
         ]
-        return failures
 
     def _unresolved_secret_failures(self) -> list[str]:
-        return [
-            f"secret {key} does not resolve"
-            for key in SECRET_KEYS
-            if not self._secret_resolves(key)
-        ]
-
-    def _secret_resolves(self, key: str) -> bool:
-        if self.vault().has_value(key):
-            return True
-        # not cached yet (fresh Mac): ask fnox directly, which does not write the cache
-        return run_fnox(["--no-daemon", "get", key]).returncode == 0
+        failures: list[str] = []
+        for key in SECRET_KEYS:
+            try:
+                # not cached yet (fresh Mac): fetch it, which does not write the cache
+                if not self.vault().has_value(key):
+                    self.resolve_secret(key)
+            except SecretError as error:
+                failures.append(f"secret {key} does not resolve: {error.message}")
+        return failures

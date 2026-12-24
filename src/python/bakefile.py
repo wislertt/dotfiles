@@ -42,7 +42,7 @@ class MyBakebook(
     ManagedContentMixin,
     RenovateSpace,
     PreCommitSpace,
-    FnoxSpace[str | None],
+    FnoxSpace,
     SubmodulesSpace,
     PythonSpace,
     LocalMarkdownTrackerFactory,
