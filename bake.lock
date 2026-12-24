@@ -47,7 +47,7 @@ hash = "sha256:3de61e78b3d3a2427219481306b834d0fe3ea5f65e3875615938909d5bbef21d"
 
 [managed-content."CONTRIBUTING.md"]
 template = "bakelib.factories:contributing.md"
-hash = "sha256:37f2dfbce019a889b5fa6c30c75477413c10fe4a3a3b027229a3369bea1db886"
+hash = "sha256:7b1a697f0fc54b4e439e4003913331a43140f63ce711ce5ef2721e73461496aa"
 editable.repo = "- Conventions (Four homes, secrets, bake verbs, conduct): [AGENTS.md](./AGENTS.md). Vocabulary: [GLOSSARY.md](./GLOSSARY.md). Decisions and their reasons: [docs/adr/](./docs/adr/).\n- Layout, link targets and where a new bake command goes: [docs/reference/layout.md](./docs/reference/layout.md).\n- What Apply, Setup, Update and Use do, and the fresh-machine steps: [docs/reference/four-times.md](./docs/reference/four-times.md).\n- What Tidy removes and the Keep lists: [docs/reference/tidy.md](./docs/reference/tidy.md).\n- How Orca launches the agents, and what its settings do: [docs/reference/orca.md](./docs/reference/orca.md).\n- `bake test` runs the unit tests and `bake test-integration` runs the slow ones in a throwaway `HOME`.\n"
 
 [managed-content."GLOSSARY-MAP.md"]

@@ -544,10 +544,10 @@ specifiers = ["latest"]
 repository = "github.com/oxc-project/oxc"
 
 [[tools."pipx:bakefile"]]
-version = "0.0.141b5.post11"
+version = "0.0.142b5.post35"
 backend = "pipx:bakefile"
-specifiers = ["0.0.141b5.post11"]
-uv = { path = ".mise/locks/pipx-bakefile/0.0.141b5.post11~f6281aaa", digest = "sha256:cb2a109db78e4687821bf395baa974dba8d4052b71eb69bbed4f36b3e43455dc" }
+specifiers = ["0.0.142b5.post35"]
+uv = { path = ".mise/locks/pipx-bakefile/0.0.142b5.post35~f6281aaa", digest = "sha256:a16fd7b7f7f599157fa508a702e093c1781d700bd76263d971f1c867bceac183" }
 
 [tools."pipx:bakefile".options]
 extras = "locked"

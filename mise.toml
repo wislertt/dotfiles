@@ -53,7 +53,7 @@ node = "lts"
 "npm:actions-up" = "latest"
 "npm:oxfmt" = "latest"
 # TODO: back to "latest" once this beta is released: it tests the new bake secret commands
-"pipx:bakefile" = { version = "0.0.141b5.post11", extras = "locked" }
+"pipx:bakefile" = { version = "0.0.142b5.post35", extras = "locked" }
 "pipx:pre-commit" = "latest"
 "pipx:toml-sort" = "latest"
 "pipx:zerv-version" = "latest"
