@@ -1,0 +1,2 @@
+- **Information access**: `_bakelib_assert_failures` in `src/python/commands/apply.py` depends on the message format of bakelib's `_assert_age_key` (the fix it appends after a dash), which only `tests/unit/commands/test_dotfiles_readiness.py` pins.
+- **Read**: `AGENTS.md`, `docs/agents/debrief.md`, `docs/reference/four-times.md`

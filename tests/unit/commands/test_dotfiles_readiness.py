@@ -40,12 +40,22 @@ def fnox_returncode(monkeypatch: pytest.MonkeyPatch) -> dict[str, int]:
 
 
 def test_missing_age_key_fails_the_assert(
-    bakebook: bakefile.MyBakebook, tmp_path: Path
+    bakebook: bakefile.MyBakebook,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     bakebook.fnox_age_key_file = tmp_path / "no-age-key.txt"
+    for name in ("FNOX_BWS_ACCESS_TOKEN", "BWS_ACCESS_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
     with pytest.raises(SystemExit) as exc:
         bakebook._assert_dotfiles_readiness()
     assert exc.value.code == 1
+    err = capsys.readouterr().err
+    assert "age key not found" in err
+    # the other failures are still reported, and none says how to fix it
+    assert "seed secret FNOX_BWS_ACCESS_TOKEN not set" in err
+    assert "setup-fnox" not in err
 
 
 def test_missing_seed_secret_fails_the_assert(
