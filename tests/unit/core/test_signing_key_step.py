@@ -88,14 +88,14 @@ def test_setup_creates_a_missing_key_that_expires(
     fake_ctx: FakeCtx,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    keys = iter([None, signing.parse_secret_key(_colons(NOW + timedelta(days=30)))])
+    keys = iter([None, signing.parse_secret_key(_colons(NOW + timedelta(days=60)))])
     monkeypatch.setattr(
         signing.SigningKey, "local_key", lambda _self, _email: next(keys)
     )
     _github(fake_ctx)
     _key(fake_ctx).sync(create=True)
     assert _cmds(fake_ctx, "gpg --batch") == [
-        "gpg --batch --passphrase  --quick-generate-key Ann Lee <a@b.c> ed25519 sign 30d"
+        "gpg --batch --passphrase  --quick-generate-key Ann Lee <a@b.c> ed25519 sign 60d"
     ]
     assert _writes(fake_ctx) == [UPLOAD]
 
@@ -108,7 +108,7 @@ def test_update_creates_no_key(fake_ctx: FakeCtx) -> None:
 
 
 def test_a_key_with_time_left_is_not_renewed(fake_ctx: FakeCtx) -> None:
-    expires = NOW + timedelta(days=20)
+    expires = NOW + timedelta(days=40)
     _have_key(fake_ctx, expires)
     _github(fake_ctx, _api(1, TITLE, "AAAA", expires))
     _key(fake_ctx).sync(create=False)
@@ -116,7 +116,7 @@ def test_a_key_with_time_left_is_not_renewed(fake_ctx: FakeCtx) -> None:
     assert _writes(fake_ctx) == []
 
 
-@pytest.mark.parametrize("days", [10, -5, None])
+@pytest.mark.parametrize("days", [29, 10, -5, None])
 def test_a_key_due_or_expired_or_never_expiring_is_renewed_and_replaced(
     fake_ctx: FakeCtx, days: int | None
 ) -> None:
@@ -125,7 +125,7 @@ def test_a_key_due_or_expired_or_never_expiring_is_renewed_and_replaced(
     _github(fake_ctx, _api(1, TITLE, "AAAA", old))
     _key(fake_ctx).sync(create=False)
     assert _cmds(fake_ctx, "gpg --batch") == [
-        "gpg --batch --quick-set-expire FPR-AAAA 30d"
+        "gpg --batch --quick-set-expire FPR-AAAA 60d"
     ]
 
 
@@ -195,7 +195,7 @@ def test_identity_emails_is_the_signing_email_without_includes(
 def test_a_key_missing_an_include_email_gains_it_and_is_reuploaded(
     fake_ctx: FakeCtx, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    expires = NOW + timedelta(days=20)
+    expires = NOW + timedelta(days=40)
     _work_include(fake_ctx, monkeypatch)
     keys = iter(
         [
@@ -217,7 +217,7 @@ def test_a_key_missing_an_include_email_gains_it_and_is_reuploaded(
 def test_a_key_holding_every_include_email_is_left_alone(
     fake_ctx: FakeCtx, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    expires = NOW + timedelta(days=20)
+    expires = NOW + timedelta(days=40)
     _work_include(fake_ctx, monkeypatch)
     fake_ctx.stdout[LIST_SECRET] = (
         _colons(expires) + "uid:u::::1::Y::Ann Lee <ann@work.example>::::::::::0:\n"

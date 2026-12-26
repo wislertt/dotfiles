@@ -17,7 +17,7 @@ from bake import Context, console
 from src.python.core import machines
 
 # Each machine's key expires unless Update renews it, so a machine no longer in use drops off GitHub
-LIFETIME_DAYS = 30
+LIFETIME_DAYS = 60
 TITLE_PREFIX = "dotfiles: "
 GH_TOKEN_VARS = ("GITHUB_TOKEN", "GH_TOKEN")
 _TITLE = re.compile(rf"^{re.escape(TITLE_PREFIX)}.* \(([0-9a-f]{{6}})\)$")
