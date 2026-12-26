@@ -1,7 +1,5 @@
 # Dotfiles says where each Global skill is linked
 
-Supersedes ADR 0006's amendment (user level holds only the user group).
-
 Apply links into `~/.agents/skills` (and on to `~/.claude/skills`) only the skills on the user-level list, which the private companion declares as `USER_SKILLS` in the module that declares its Own and Tool skills. It removes the user-level links Apply made for every other library skill; the library entries and the skills' sources stay. The Assert checks the user-level links of the listed skills, and fails on anything at user level under the name of another declared skill. With no private companion there is no list, so Apply links every library skill. An empty list links none. Orca's Tool skills stay off the list, because Orca links them at user level itself. `bake lint` fails on a listed name no Global skill declares and on a listed Tool skill.
 
 The list used to be read from a file of another repo, so dotfiles depended on a checkout it should know nothing about, and Apply needed a state for that file being missing.

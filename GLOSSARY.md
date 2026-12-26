@@ -15,7 +15,7 @@ Run with `bake setup-dev`. The ritual that prepares a machine: installs what is 
 _Avoid_: Install, provision, init, bootstrap
 
 **Update**:
-Run with `bake update`, on demand. The ritual that upgrades what is already installed (tools, macOS apps). Setup installs, Update upgrades, and Apply does neither. Apply never removes; Setup removes only a Global skill its previous install deployed and the lock no longer does (with its links), and an earlier install's copy in `~/.agents/skills` once the skill library holds it; Update removes only old versions and caches it replaced.
+Run with `bake update`, on demand. The ritual that upgrades what is already installed (tools, macOS apps). Setup installs, Update upgrades, and Apply does neither. Apply removes only skill links (ADR 0003); Setup removes those, plus a Global skill its previous install deployed and the lock no longer does (with its links), and an earlier install's copy in `~/.agents/skills` once the skill library holds it; Update removes only old versions and caches it replaced.
 _Avoid_: Upgrade, refresh (Refresh is for secrets)
 
 **Tidy**:
@@ -23,7 +23,7 @@ Run with `bake tidy`, on demand and not one of the four times. Removes every Str
 _Avoid_: Clean (`bake clean` is for files in the repo), prune, dedupe
 
 **Stray**:
-Something installed on the machine that no declaration accounts for: not in a mise config, not in a Brewfile, and not on a keep list. A copy of a declared mise tool elsewhere on `PATH` (a Homebrew `jq` after `jq` moved to `mise.toml`) is one kind of Stray; system directories, mise shims and project virtualenvs are not. So is a GitHub signing key that has expired or never expires, other than this machine's own, any SSH key on the GitHub account (git uses HTTPS), and a numbered or dated Rust toolchain that no repo under the repos roots in `src/lib/tidy.toml` pins (the `stable`, `beta` and `nightly` channels never are). In the skills folders (the Skill library, `~/.agents/skills` and `~/.claude/skills`), a broken link, a library or `~/.claude/skills` link that names an undeclared skill, or a user-level link Apply made for a skill outside the Placement manifest's `user` group (`skill-link`), an undeclared folder (`skill`) and a leftover `~/.apm` are Strays.
+Something installed on the machine that no declaration accounts for: not in a mise config, not in a Brewfile, and not on a keep list. A copy of a declared mise tool elsewhere on `PATH` (a Homebrew `jq` after `jq` moved to `mise.toml`) is one kind of Stray; system directories, mise shims and project virtualenvs are not. So is a GitHub signing key that has expired or never expires, other than this machine's own, any SSH key on the GitHub account (git uses HTTPS), and a numbered or dated Rust toolchain that no repo under the repos roots in `src/lib/tidy.toml` pins (the `stable`, `beta` and `nightly` channels never are). In the skills folders (the Skill library, `~/.agents/skills` and `~/.claude/skills`), a broken link, a library or `~/.claude/skills` link that names an undeclared skill, or a user-level link Apply made for a skill off the User-level list (`skill-link`), an undeclared folder (`skill`) and a leftover `~/.apm` are Strays.
 _Avoid_: Orphan, leftover, junk
 
 **Keep list**:
