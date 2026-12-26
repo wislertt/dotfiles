@@ -82,8 +82,8 @@ def test_renewal_is_due_only_in_the_second_half_of_the_lifetime() -> None:
         expires = None if days is None else NOW + timedelta(days=days)
         return signing.LocalKey("A", "F", expires)
 
-    assert not signing.needs_renewal(key(16), NOW)
-    assert signing.needs_renewal(key(14), NOW)
+    assert not signing.needs_renewal(key(31), NOW)
+    assert signing.needs_renewal(key(29), NOW)
     assert signing.needs_renewal(key(-3), NOW)
     assert signing.needs_renewal(key(None), NOW)
 
