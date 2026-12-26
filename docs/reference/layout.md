@@ -26,11 +26,17 @@ A path written as private's `src/` is in the `private/` submodule, which mirrors
 
 - A command-line tool goes in `mise.toml` at `latest`; pin a version there only when a release breaks something, with a one-line comment why.
 - A Python command-line tool needed from any directory goes in `src/config/mise/config.toml` as `"pipx:<name>"` (mise installs it with uv), never with `uv tool install`.
+- bakefile is pinned twice: `mise.lock` pins the `bake` CLI, and `uv.lock` pins the project's own, which `bake -g` and `bake -C` run from `.venv`. A bakefile fix reaches those two only when `uv.lock` moves too.
+- To take a bakefile release under 24 hours old, relock it alone from the previous lock:
+    1. `uv lock --upgrade-package bakefile==<version>` for `uv.lock`.
+    2. Rename `.mise/locks/pipx-bakefile/<old>~<hash>/` to the new version, set that version in its `pyproject.toml`, and run the same command there with `--default-index https://pypi.org/simple/`.
+    3. In `mise.lock`, set the version, the path and the digest (the sha256 of that folder's `uv.lock`). `mise lock --check` passes when they agree.
 - A macOS GUI app goes in a Brewfile as a `cask` line, and nowhere else; the only other Brewfile line is `brew "mise"` (the bootstrap). `bake lint` checks both.
 
 ## Bake code
 
 - The root `bakefile.py` re-exports `src/python/bakefile.py`, which only composes the command mixins into the bakebook, the bakelib Spaces and the Factories (`LocalMarkdownTrackerFactory`, `BaseFactory`).
 - A new bake command (or bakelib hook family) is a new mixin in `src/python/commands/`, its pure logic (no bakelib import) goes in `src/python/core/`, and the mixin is added to the bakebook. Paths start from `core.repo.ROOT`. Tests mirror the layers in `tests/unit/commands/` and `tests/unit/core/`.
+- The Workflow section of `CONTRIBUTING.md` comes from `CONTRIBUTING_WORKFLOW` in `src/python/commands/managed_content.py`: edit it there and run `bake mc sync`, which also updates `bake.lock`.
 - The exception is `RepoSkillsMixin` (`src/python/commands/poc/repo_skills.py`, core in `src/python/core/poc/`): a PoC library mixin for other repos' bakebooks, kept out of this bakebook and importing only the shared skills core, waiting to move to bakelib when a repo first needs Repo skills.
 - Commands: `bake lint` runs the format and lint checks; `bake apply`, `bake setup-dev`, `bake setup-fnox` and `bake update` are the Four times in [four-times.md](./four-times.md); `bake tidy` is in [tidy.md](./tidy.md). `bake -g commit` commits private, then public with the new pointer, to this machine's working branch `working-<machine tag>` in both repos (`--push` also pushes it); Setup and Update skip the submodule sync while private is on that branch. `bake -g sync-status` shows each repo's branch, ahead and behind origin/main (fetching first unless `--no-fetch`), uncommitted count, PR from the working branch and latest CD run on main, whether public's pointer matches private main, and the `next` step; `--json` gives the same fields. PR and CD facts come from `gh`. `bake -g list-bws` lists Bitwarden Secrets Manager secrets by name, project and last change; use it instead of `bws secret list`, which also prints values and notes.
