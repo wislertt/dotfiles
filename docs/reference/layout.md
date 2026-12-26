@@ -29,7 +29,7 @@ A path written as private's `src/` is in the `private/` submodule, which mirrors
 - bakefile is pinned twice: `mise.lock` pins the `bake` CLI, and `uv.lock` pins the project's own, which `bake -g` and `bake -C` run from `.venv`. A bakefile fix reaches those two only when `uv.lock` moves too.
 - To take a bakefile release under 24 hours old, relock it alone from the previous lock:
     1. `uv lock --upgrade-package bakefile==<version>` for `uv.lock`.
-    2. Rename `.mise/locks/pipx-bakefile/<old>~<hash>/` to the new version, set that version in its `pyproject.toml`, and run the same command there with `--default-index https://pypi.org/simple/`.
+    2. Rename `.mise/locks/pipx-bakefile/<old>~<hash>/` to the new version, set that version in its `pyproject.toml`, and run the same command there with `--default-index https://pypi.org/simple/`. This drops that folder lock's `exclude-newer`, so read uv's `Add` and `Update` lines: only bakefile, or a dependency it requires, may move.
     3. In `mise.lock`, set the version, the path and the digest (the sha256 of that folder's `uv.lock`). `mise lock --check` passes when they agree.
 - A macOS GUI app goes in a Brewfile as a `cask` line, and nowhere else; the only other Brewfile line is `brew "mise"` (the bootstrap). `bake lint` checks both.
 
