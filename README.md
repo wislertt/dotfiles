@@ -23,7 +23,7 @@ Terms are in [GLOSSARY.md](GLOSSARY.md), decisions in [docs/adr/](docs/adr/).
 ## New machine
 
 1. Install [mise](https://mise.jdx.dev). Until the first Apply links the shell config, put its shims on the path: `export PATH="$HOME/.local/share/mise/shims:$PATH"`.
-2. Log in to GitHub (`mise x gh -- gh auth login`, which runs gh without installing it) and clone the repo; the `private/` submodule needs the login:
+2. Log in to GitHub (`mise x gh -- gh auth login`, which runs gh without installing it; when it offers to be your Git credential helper, choose `Continue without it`, or `No` to `Authenticate Git with your GitHub credentials?`: Git Credential Manager does that once `bake setup-dev` is done) and clone the repo; the `private/` submodule needs the login:
    `git -c credential.helper='!mise x gh -- gh auth git-credential' clone --recurse-submodules https://github.com/wislertt/dotfiles.git`
 3. `gh auth login` writes `~/.config/gh/config.yml`, a file Apply links and never overwrites; move it aside: `mv ~/.config/gh/config.yml ~/.config/gh/config.yml.bak`.
 4. `mise install` (brings `bake`).

@@ -55,11 +55,14 @@ class Machine:
         }
 
     def apply(
-        self, *flags: str, state_home: Path | None = None
+        self,
+        *flags: str,
+        after: list[str] | None = None,
+        state_home: Path | None = None,
     ) -> subprocess.CompletedProcess[str]:
         state = {"XDG_STATE_HOME": str(state_home)} if state_home else {}
         return subprocess.run(
-            [MISE, *flags, "dotfiles", "apply"],
+            [MISE, *flags, "dotfiles", "apply", *(after or [])],
             cwd=self.repo,
             env={**self.env, **state},
             capture_output=True,

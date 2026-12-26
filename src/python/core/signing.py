@@ -252,7 +252,6 @@ class SigningKey:
             [
                 "git",
                 "config",
-                "--global",
                 "--includes",
                 "--get-regexp",
                 r"^includeif\..*\.path$",

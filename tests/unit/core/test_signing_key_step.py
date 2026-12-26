@@ -1,11 +1,13 @@
 import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any, cast
 
 import pytest
 from bake import Context
 
 from src.python.core import signing
+from tests.unit.commands.sync_repos import GitCtx
 from tests.unit.conftest import FakeCtx
 
 NOW = datetime(2026, 11, 23, tzinfo=UTC)
@@ -127,7 +129,7 @@ def test_a_key_due_or_expired_or_never_expiring_is_renewed_and_replaced(
     ]
 
 
-INCLUDES = r"git config --global --includes --get-regexp ^includeif\..*\.path$"
+INCLUDES = r"git config --includes --get-regexp ^includeif\..*\.path$"
 WORK_EMAIL = "git config --file /home/ann/.config/git/work.inc --get user.email"
 ADD_UID = "gpg --batch --quick-add-uid FPR-AAAA Ann Lee <ann@work.example>"
 
@@ -143,6 +145,25 @@ def test_identity_emails_add_each_conditional_includes_email(
 ) -> None:
     _work_include(fake_ctx, monkeypatch)
     assert _key(fake_ctx).identity_emails("<a@b.c>") == ["a@b.c", "ann@work.example"]
+
+
+def test_identity_emails_reads_the_xdg_config_beside_a_gitconfig(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in ("GIT_CONFIG_GLOBAL", "XDG_CONFIG_HOME"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".gitconfig").touch()
+    (tmp_path / ".config" / "git").mkdir(parents=True)
+    (tmp_path / ".config" / "git" / "config").write_text(
+        '[includeIf "gitdir:~/work/"]\n\tpath = ~/work.inc\n'
+    )
+    (tmp_path / "work.inc").write_text("[user]\n\temail = ann@work.example\n")
+    key = signing.SigningKey(cast("Context", GitCtx()), tag=TAG, name="work-mac")
+
+    assert key.identity_emails("<a@b.c>") == ["a@b.c", "ann@work.example"]
 
 
 def test_identity_emails_is_the_signing_email_without_includes(
