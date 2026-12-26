@@ -1,0 +1,2 @@
+- **Automated checks**: the unit tests passed on bakefile 0.0.146 while secrets no longer resolved, since `FakeVault` and a patched `run_fnox` skipped the token hand-off; `saved_token_book` in `tests/unit/commands/conftest.py` now runs the real lookup, and only the Fresh-machine job runs the real `fnox`.
+- **Read**: CONTRIBUTING.md, CODING_STANDARDS.md, docs/agents/debrief.md

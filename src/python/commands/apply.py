@@ -7,7 +7,7 @@ import typer
 from bake import command, console
 from bakelib import FnoxSpace
 from bakelib.refreshable_cache import SecretError
-from bakelib.refreshable_cache.fnox import run_fnox, seed_secret_in_env
+from bakelib.refreshable_cache.fnox import seed_secret_in_env
 from bakelib.spaces.misc import fnox as fnox_space
 
 from src.python.commands.global_skills import GlobalSkillsMixin
@@ -134,5 +134,9 @@ class ApplyMixin(MacosSettingsMixin, GlobalSkillsMixin, FnoxSpace):
     def _secret_resolves(self, key: str) -> bool:
         if self.vault().has_value(key):
             return True
-        # not cached yet (fresh Mac): ask fnox directly, which does not write the cache
-        return run_fnox(["--no-daemon", "get", key]).returncode == 0
+        # not cached yet (fresh Mac): resolve_secret asks fnox and does not write the cache
+        try:
+            self.resolve_secret(key)
+        except SecretError:
+            return False
+        return True
