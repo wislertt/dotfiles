@@ -1,0 +1,3 @@
+- **Automated checks**: bakefile 0.0.146 stopped exporting seed secrets, and `tests/unit/commands/test_dotfiles_readiness.py` fakes `run_fnox`, so `bake test` cannot see that `src/python/commands/apply.py` calls fnox without the Bitwarden token; only the Fresh-machine job showed it.
+- **Stale steering**: `src/python/commands/secrets.py` builds its own `FnoxFetchFn` instead of declaring `fnox_secrets`, and `src/python/commands/bws.py` still expects `vault()` to export the token.
+- **Read**: `AGENTS.md`, `docs/agents/debrief.md`
