@@ -73,6 +73,9 @@ jobs:
 
             - name: check-setup-dev
               run: bake check-setup-dev
+              env:
+                  # arbitre's online checks hit the runner's shared anonymous rate limit without it
+                  GH_TOKEN: ${{ github.token }}
 
             - name: check-global-skills-installed
               # setup-dev's Assert checks only declared skills, so an emptied public list would pass it unnoticed
