@@ -43,7 +43,8 @@ editable.rules = "### Four homes\n\n- Put each thing in exactly one home:\n    -
 
 [managed-content."CODING_STANDARDS.md"]
 template = "bakelib.factories:coding-standards.md"
-hash = "sha256:3de61e78b3d3a2427219481306b834d0fe3ea5f65e3875615938909d5bbef21d"
+hash = "sha256:9cc476bc0e991c988323aee1c7db26fa5b2035bbce41ee49c8c074afcf714022"
+editable.body = "Write here the judgement calls a review applies: each as the rule, one line of reason, and a bad and good pair where one helps.\n\n## Tests\n\n- A test of an override or hand-off first makes the upstream value differ, and fakes only the process boundary, so removing the code under test fails it. A default equal to the override, or a fake above the hand-off, passes with the code gone.\n"
 
 [managed-content."CONTRIBUTING.md"]
 template = "bakelib.factories:contributing.md"
