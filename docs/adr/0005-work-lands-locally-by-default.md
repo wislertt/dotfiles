@@ -19,3 +19,5 @@ Alternatives rejected:
 
 - PR for every change: slow for a single author, and it doubles the pointer handling.
 - One shared `working` branch: two machines collide.
+
+Amendment (2026-12-26): A sync no longer needs the owner's words every time. The owner's main agent session may start one itself when the working branch holds finished work and the last sync was a week or more ago, or when something broken needs the fix. It tells the owner before and after, and stops and asks when a check fails or when it finds uncommitted changes the owner hasn't approved. Merging a PR whose checks failed and reverting stay the owner's.
