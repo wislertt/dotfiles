@@ -15,7 +15,7 @@ Run with `bake setup-dev`. The ritual that prepares a machine: installs what is 
 _Avoid_: Install, provision, init, bootstrap
 
 **Update**:
-Run with `bake update`, on demand. The ritual that upgrades what is already installed (tools, macOS apps). Setup installs, Update upgrades, and Apply does neither. Apply removes only skill links (ADR 0003); Setup removes those, plus a Global skill its previous install deployed and the lock no longer does (with its links), and an earlier install's copy in `~/.agents/skills` once the skill library holds it; Update removes only old versions and caches it replaced.
+Run with `bake update`, on demand. The ritual that upgrades what is already installed (tools, macOS apps). Setup installs, Update upgrades, and Apply does neither. Apply removes only skill links (ADR 0003). Setup removes those, plus a Global skill its previous install deployed and the lock no longer does (with its links), and an earlier install's copy in `~/.agents/skills` once the skill library holds it. Update removes such a skill and copy too, plus old versions and caches it replaced. Setup and Update also delete GitHub GPG keys: this machine's stale ones without asking, other machines' expired ones after asking.
 _Avoid_: Upgrade, refresh (Refresh is for secrets)
 
 **Tidy**:
