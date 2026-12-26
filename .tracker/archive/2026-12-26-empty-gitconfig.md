@@ -1,0 +1,2 @@
+- **Tool economy**: `bake lint`'s `brewfiles` step let `brew bundle list` auto-update Homebrew (17s and a screen of output); `HOMEBREW_NO_AUTO_UPDATE=1` on that call would stop it.
+- **Read**: `docs/reference/layout.md`, `docs/reference/four-times.md`, `docs/reference/tidy.md`, `docs/agents/debrief.md`
