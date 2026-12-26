@@ -1,0 +1,3 @@
+| Retro                        | Sleep or poll     | Test runs, found or failed | Same command, no edit | Context notice per 10 workers | Guard refusals         | CI red share    | `Escaped` | Reverts on `main` |
+| ---------------------------- | ----------------- | -------------------------- | --------------------- | ----------------------------- | ---------------------- | --------------- | --------- | ----------------- |
+| 2026-12-26, since 2026-12-15 | not split by repo | 27 of 87                   | not split by repo     | not split by repo             | no guards in this repo | 18% (32 of 174) | 0         | 0                 |
