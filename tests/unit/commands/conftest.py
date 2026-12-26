@@ -1,8 +1,13 @@
+import subprocess
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 from unittest.mock import PropertyMock, patch
 
 import pytest
+from bakelib.refreshable_cache import fnox as bake_fnox
+from bakelib.refreshable_cache.cache import MemoryCache
+from bakelib.refreshable_cache.registry import RefreshableCacheRegistry
 
 from src.python import bakefile
 from src.python.core import repo, signing
@@ -50,3 +55,41 @@ def git_book(repos: Repos) -> Iterator[bakefile.MyBakebook]:
         found = bakefile.MyBakebook()
         ctx.return_value = GitCtx()
         yield found
+
+
+SAVED_TOKEN = "fake-saved-token"
+SECRET_VALUE = "fake-secret-value"
+
+
+def fake_fnox_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+    """fnox whose provider answers only when it is handed the saved token."""
+    if cmd[1] == "config-files":
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+    if kwargs["env"].get("FNOX_BWS_ACCESS_TOKEN") == SAVED_TOKEN:
+        return subprocess.CompletedProcess(cmd, 0, f"{SECRET_VALUE}\n", "")
+    return subprocess.CompletedProcess(cmd, 1, "", "no token")
+
+
+@pytest.fixture
+def saved_token_book(
+    monkeypatch: pytest.MonkeyPatch,
+) -> Iterator[bakefile.MyBakebook]:
+    """The real secret lookup, with the token saved on the machine and not exported."""
+    for name in ("FNOX_BWS_ACCESS_TOKEN", "BWS_ACCESS_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(MemoryCache, "_storage", {})
+    monkeypatch.setattr(bake_fnox, "run", fake_fnox_run)
+    with (
+        patch.object(bakefile.MyBakebook, "ctx", new_callable=PropertyMock) as ctx,
+        patch.object(
+            bakefile.MyBakebook,
+            "_build_registry",
+            return_value=RefreshableCacheRegistry(
+                namespace="test", backends=[MemoryCache]
+            ),
+        ),
+    ):
+        ctx.return_value = FakeCtx()
+        book = bakefile.MyBakebook()
+        book.vault().set("FNOX_BWS_ACCESS_TOKEN", SAVED_TOKEN)
+        yield book

@@ -9,6 +9,7 @@ import pytest
 
 from src.python import bakefile
 from src.python.core import bws
+from tests.unit.commands.conftest import SAVED_TOKEN
 
 TOKEN = "fake-token"
 VALUE = "fake-value-do-not-show"
@@ -159,6 +160,17 @@ def test_missing_token_says_how_to_store_it(
         monkeypatch.delenv(name, raising=False)
     with pytest.raises(SystemExit, match="No Bitwarden access token"):
         bakebook.list_bws()
+
+
+def test_the_saved_token_is_used_when_none_is_exported(
+    saved_token_book: bakefile.MyBakebook,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    fake_bws = FakeBws(tmp_path)
+    saved_token_book.list_bws()
+    assert (fake_bws.folder / "token").read_text().split() == [SAVED_TOKEN] * 2
 
 
 def test_missing_bws_says_so(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

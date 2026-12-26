@@ -35,6 +35,11 @@ source = "src/merge/.claude/settings.json"
 mode = "symlink"
 source = "."
 
+# git sends `config --global` writes here when it exists, not through the ~/.config/git/config link into this repo
+[dotfiles."~/.gitconfig"]
+content = ""
+create_if_missing = true
+
 [settings]
 
 [settings.dotfiles]

@@ -1,0 +1,3 @@
+- **Automated checks**: bakefile 0.0.146 made `_assert_age_key` raise `SecretError`, and `test_missing_age_key_fails_the_assert` in `tests/unit/commands/test_dotfiles_readiness.py` still expects `SystemExit`. `bake lint` passed, so only running that test shows it.
+- **Stale steering**: bakefile 0.0.146 dropped the type parameter of `FnoxSpace`, so `bake update` stops at `post-update` until `FnoxSpace[str | None]` is removed from `src/python/`, and `bake post-update` has to be run again.
+- **Read**: `CODING_STANDARDS.md`, `CONTRIBUTING.md`, `docs/agents/debrief.md`

@@ -67,8 +67,17 @@ def run_steps(steps: Steps[Any], *names: str, tier: str | None = None) -> None:
 class FakeVault:
     """Stands in for the secret cache, so no test reads the real fnox cache or keychain."""
 
+    on_value = None
+
     def __init__(self) -> None:
         self.values: set[str] = set()
+
+    def __contains__(self, key: str) -> bool:
+        del key
+        return False  # so bakelib finds no unreadable store to blame
+
+    def get(self, key: str) -> str:
+        return f"fake-{key}"
 
     def has_value(self, key: str) -> bool:
         return key in self.values

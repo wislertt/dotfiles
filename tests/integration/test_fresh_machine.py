@@ -66,6 +66,30 @@ def test_existing_regular_file_is_refused_named_and_left_untouched(
     assert not (public_machine.home / target).is_symlink()
 
 
+def test_apply_leaves_an_empty_gitconfig_of_its_own_where_there_is_none(
+    public_machine: Machine,
+) -> None:
+    gitconfig = public_machine.home / ".gitconfig"
+    for _ in range(2):
+        result = public_machine.apply()
+        assert result.returncode == 0, result.stderr
+        assert not gitconfig.is_symlink()
+        assert gitconfig.read_text() == ""
+
+
+@pytest.mark.parametrize("force", [[], ["--force", "--yes"]])
+def test_apply_never_changes_an_existing_gitconfig(
+    public_machine: Machine, force: list[str]
+) -> None:
+    gitconfig = public_machine.home / ".gitconfig"
+    gitconfig.write_text("[user]\n\tname = keep\n")
+
+    result = public_machine.apply(after=force)
+
+    assert result.returncode == 0, result.stderr
+    assert gitconfig.read_text() == "[user]\n\tname = keep\n"
+
+
 def test_private_groups_load_when_the_private_companion_is_present(
     private_machine: Machine,
 ) -> None:
