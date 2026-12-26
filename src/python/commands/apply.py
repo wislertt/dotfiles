@@ -15,7 +15,7 @@ from src.python.commands.secrets import SECRET_KEYS
 from src.python.core import claude_settings, repo
 
 
-class ApplyMixin(MacosSettingsMixin, GlobalSkillsMixin, FnoxSpace[str | None]):
+class ApplyMixin(MacosSettingsMixin, GlobalSkillsMixin, FnoxSpace):
     @command()
     def apply(
         self,

@@ -7,7 +7,7 @@ from bakelib import FnoxSpace
 from src.python.core import bws
 
 
-class BwsMixin(FnoxSpace[str | None]):
+class BwsMixin(FnoxSpace):
     @command(
         help="List Bitwarden Secrets Manager secrets: name, project and last change, never a value or note"
     )

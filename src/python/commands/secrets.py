@@ -8,7 +8,7 @@ from bakelib.refreshable_cache import FetchFn, FnoxFetchFn
 SECRET_KEYS = ("CLAUDE_GLM_AUTH_TOKEN",)
 
 
-class SecretsMixin(FnoxSpace[str | None]):
+class SecretsMixin(FnoxSpace):
     fnox_seed_secrets: ClassVar[Mapping[str, str]] = {
         "FNOX_BWS_ACCESS_TOKEN": "Bitwarden access token",
     }
