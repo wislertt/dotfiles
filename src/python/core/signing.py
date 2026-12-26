@@ -256,6 +256,8 @@ class SigningKey:
                 "--get-regexp",
                 r"^includeif\..*\.path$",
             ],
+            # Without --global, git also reads the config of the repo it runs in
+            cwd=Path.home(),
             capture_output=True,
             stream=False,
             echo=False,

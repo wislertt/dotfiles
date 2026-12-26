@@ -166,6 +166,26 @@ def test_identity_emails_reads_the_xdg_config_beside_a_gitconfig(
     assert key.identity_emails("<a@b.c>") == ["a@b.c", "ann@work.example"]
 
 
+def test_identity_emails_skips_the_current_repos_own_includes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in ("GIT_CONFIG_GLOBAL", "XDG_CONFIG_HOME", "GIT_DIR"):
+        monkeypatch.delenv(name, raising=False)
+    home, repo = tmp_path / "home", tmp_path / "repo"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    ctx = GitCtx()
+    ctx.run(["git", "init", "--quiet", str(repo)])
+    with (repo / ".git" / "config").open("a") as config:
+        config.write('[includeIf "gitdir:~/other/"]\n\tpath = ~/other.inc\n')
+    (home / "other.inc").write_text("[user]\n\temail = ann@other.example\n")
+    monkeypatch.chdir(repo)
+    key = signing.SigningKey(cast("Context", ctx), tag=TAG, name="work-mac")
+
+    assert key.identity_emails("<a@b.c>") == ["a@b.c"]
+
+
 def test_identity_emails_is_the_signing_email_without_includes(
     fake_ctx: FakeCtx,
 ) -> None:
