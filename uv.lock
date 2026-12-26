@@ -27,7 +27,7 @@ wheels = [
 
 [[package]]
 name = "bakefile"
-version = "0.0.146"
+version = "0.0.147"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "beautysh" },
@@ -42,9 +42,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "uv" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/44/bf/10cce9acc3ef82c59fd1989f90e47bc9ab19c6a14762d06188a2e750111f/bakefile-0.0.146.tar.gz", hash = "sha256:b21a5403370362e6f10bfd69219e1a369b41ad124ff986036243c83fbe18a263", size = 439640, upload-time = "2026-12-24T10:25:48.993Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c7/8b/dc466a1cea7399b5fc6e00d41ec7be7aa3591b0b8df4e20a918b71d834cf/bakefile-0.0.147.tar.gz", hash = "sha256:f8bb6510b668838fbfce3666054e838928d5360c0d0da73cb32f84a52ce0b2d8", size = 441381, upload-time = "2026-12-26T05:47:50.97Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/30/84/0701bd8b6ec3fe31e5db3dd8c70f3eed7f8806c0453caa64a0307bbf092e/bakefile-0.0.146-py3-none-any.whl", hash = "sha256:b79149fe35cd483bf09857d8fd950f26c99a8a318cbff206fab444237da64c33", size = 488374, upload-time = "2026-12-24T10:25:47.379Z" },
+    { url = "https://files.pythonhosted.org/packages/6c/86/cae5e7e94b51e938799dac56498dd2d8de7debbe56c9c14707b4df4d4b2d/bakefile-0.0.147-py3-none-any.whl", hash = "sha256:7140ca0cb5587eaadbc8e6ec3e870e364af839ffe212717de41f4db96d8e58ad", size = 490143, upload-time = "2026-12-26T05:47:49.684Z" },
 ]
 
 [package.optional-dependencies]
