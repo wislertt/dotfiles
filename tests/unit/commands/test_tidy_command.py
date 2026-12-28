@@ -61,6 +61,15 @@ class Machine:
         self.managers.add("mise")
         self.shims.add(name)
         self.ctx.failing.add(f"mise which {name}")
+        self.ctx.stderr[f"mise which {name}"] = (
+            f"mise ERROR {name} is a mise bin however it is not currently active."
+            " Use `mise use` to activate it in this directory.\n"
+        )
+
+    def broken_shim(self, name: str) -> None:
+        """A mise shim on PATH that mise cannot answer for, because it cannot read its config."""
+        self.inactive_shim(name)
+        self.ctx.stderr[f"mise which {name}"] = "  × Invalid TOML in config file\n"
 
     def declare_skills(self, *names: str) -> None:
         declared = {Skill(f"owner/skills/skills/{name}#^1.0.0") for name in names}
@@ -431,7 +440,7 @@ def test_an_inactive_shim_is_run_through_mise_or_counts_as_not_installed(
     managers.output("mise x uv@0.14.0 -- uv tool list", "ruff v0.6.0\n- ruff\n")
     lines, code = run("packages")
     assert code == 0
-    assert "info: pnpm globals: skipped, pnpm is not installed" in lines
+    assert "info: pnpm globals: skipped, pnpm is not active in mise" in lines
     assert [
         "mise",
         "x",
@@ -443,6 +452,49 @@ def test_an_inactive_shim_is_run_through_mise_or_counts_as_not_installed(
         "ruff",
     ] in managers.ran()
     assert ["pnpm", "ls", "-g", "--json"] not in managers.ran()
+
+
+def test_the_check_names_a_tool_whose_shim_is_inactive_and_does_not_fail(
+    machine: Machine, run: Run
+) -> None:
+    machine.output("npm ls -g --depth=0 --json", "{}")
+    machine.inactive_shim("pnpm")
+    assert run("packages", check=True) == (
+        ["info: pnpm globals: skipped, pnpm is not active in mise"],
+        0,
+    )
+
+
+def test_a_step_whose_only_tool_has_an_inactive_shim_is_a_skip(
+    machine: Machine, run: Run
+) -> None:
+    machine.inactive_shim("gh")
+    run("github-keys", check=True)
+    assert machine.outcomes["github-keys"] == Skip("gh is not active in mise")
+
+
+def test_a_shim_mise_cannot_answer_for_fails_the_step_and_removes_nothing(
+    managers: Machine, run: Run
+) -> None:
+    managers.broken_shim("pnpm")
+    lines, code = run("packages")
+    assert (
+        "error: pnpm globals: could not be read (`mise which pnpm` exited 1)" in lines
+    )
+    assert code == 1
+    assert not [c for c in managers.ran() if "uninstall" in c]
+
+
+def test_a_tool_mise_cannot_place_leaves_the_other_sources_listed(
+    managers: Machine, run: Run
+) -> None:
+    listing = "mise ls --installed --json uv"
+    managers.inactive_shim("uv")
+    managers.ctx.failing.add(listing)
+    lines, code = run("packages", check=True)
+    assert _listed(lines) == ["cargo:typos-cli", "npm:typescript", "pnpm:tsx"]
+    assert f"error: uv tools: could not be read (`{listing}` exited 1)" in lines
+    assert code == 1
 
 
 STRAY_STEPS_WITHOUT_TOOLS = ("packages", "leftovers", "skills")
@@ -510,6 +562,17 @@ def test_a_link_not_proven_dead_is_left_alone(
     assert run("leftovers", check=True) == ([], 0)
 
 
+def test_a_link_that_ends_on_an_unmounted_volume_through_another_is_left_alone(
+    machine: Machine, run: Run
+) -> None:
+    (machine.home / "middle").symlink_to("/Volumes/Gone/tool")
+    bin_dir = machine.home / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "tool").symlink_to(machine.home / "middle")
+    machine.set_path(bin_dir)
+    assert run("leftovers", check=True) == ([], 0)
+
+
 def test_a_link_whose_target_cannot_be_reached_is_left_alone(
     machine: Machine, run: Run
 ) -> None:
@@ -526,14 +589,22 @@ def test_a_link_whose_target_cannot_be_reached_is_left_alone(
         locked.chmod(0o755)
 
 
-@pytest.mark.parametrize("folder", ["project/bin", "chat/.venv/bin"])
+@pytest.mark.parametrize("linked", [False, True])
+@pytest.mark.parametrize(
+    "folder", ["project/bin", "project/packages/app/bin", "chat/.venv/bin", "env/bin"]
+)
 def test_a_dead_link_inside_a_project_is_left_alone(
-    machine: Machine, run: Run, folder: str
+    machine: Machine, run: Run, folder: str, linked: bool
 ) -> None:
     (machine.home / "project/.git").mkdir(parents=True)
     bin_dir = machine.home / folder
     bin_dir.mkdir(parents=True)
+    if not folder.startswith("project"):
+        (bin_dir.parent / "pyvenv.cfg").write_text("home = /usr/bin\n")
     (bin_dir / "tool").symlink_to(machine.home / "gone")
+    if linked:
+        (machine.home / "linked").symlink_to(bin_dir)
+        bin_dir = machine.home / "linked"
     machine.set_path(bin_dir)
     assert run("leftovers", check=True) == ([], 0)
 
@@ -740,9 +811,22 @@ def test_a_declared_tool_mise_has_not_installed_is_not_reported(
     machine: Machine, jq: dict[str, Path], run: Run
 ) -> None:
     del jq
+    machine.output("mise bin-paths jq", "")
+    assert run("packages", check=True) == ([], 0)
+
+
+def test_a_mise_that_cannot_name_a_tools_folders_fails_the_step(
+    machine: Machine, managers: Machine, jq: dict[str, Path], run: Run
+) -> None:
+    del jq
     machine.ctx.failing.add("mise bin-paths jq")
-    lines, _ = run(check=True)
-    assert lines == []
+    lines, code = run("packages")
+    assert (
+        "error: Copies of mise tools: could not be read"
+        " (`mise bin-paths jq` exited 1)" in lines
+    )
+    assert code == 1
+    assert not [c for c in managers.ran() if "uninstall" in c]
 
 
 def test_every_binary_the_tool_ships_is_checked_and_nothing_else(
@@ -1189,8 +1273,12 @@ def test_mole_gets_no_terminal_to_ask_in(
     assert cached.ctx.stdins[-1] == subprocess.DEVNULL
 
 
-def test_moles_help_says_it_empties_the_trash(bakebook: bakefile.MyBakebook) -> None:
-    assert "empties the Trash" in (bakebook.tidy(plan=True)["mole"].help or "")
+def test_moles_help_says_when_it_empties_the_trash(
+    bakebook: bakefile.MyBakebook,
+) -> None:
+    assert "empties the Trash unless Mole's whitelist names ~/.Trash" in (
+        bakebook.tidy(plan=True)["mole"].help or ""
+    )
 
 
 def test_inactive_shims_of_pip_and_uv_are_run_through_mise(
@@ -1208,6 +1296,18 @@ def test_inactive_shims_of_pip_and_uv_are_run_through_mise(
     assert "mise x python@3.15.3 -- pip cache purge" in _acted(cached)
 
 
+def test_an_inactive_shim_is_run_at_its_newest_installed_version(
+    cached: Machine, run: Run
+) -> None:
+    cached.inactive_shim("uv")
+    cached.output(
+        "mise ls --installed --json uv",
+        json.dumps([{"version": "0.13.9"}, {"version": "0.14.0"}]),
+    )
+    run("uv")
+    assert _acted(cached) == ["mise x uv@0.14.0 -- uv cache prune"]
+
+
 def test_an_active_shim_is_run_as_it_is(cached: Machine, run: Run) -> None:
     cached.shims.add("npm")
     run("npm")
@@ -1219,7 +1319,15 @@ def test_an_inactive_shim_bake_cannot_place_is_a_skip(
 ) -> None:
     cached.inactive_shim("npm")
     run("npm")
-    assert cached.outcomes["npm"] == Skip("npm is not installed")
+    assert cached.outcomes["npm"] == Skip("npm is not active in mise")
+
+
+def test_a_cache_tool_mise_cannot_answer_for_fails_its_step(
+    cached: Machine, run: Run
+) -> None:
+    cached.broken_shim("npm")
+    _, code = run("npm")
+    assert (_acted(cached), code) == ([], 1)
 
 
 def test_docker_that_does_not_answer_fails_the_step(cached: Machine, run: Run) -> None:
@@ -1236,6 +1344,22 @@ def test_a_poetry_listing_that_cannot_be_read_fails_after_the_other_languages(
     lines, code = run("languages")
     assert (_acted(cached), code) == (CLEANS["languages"][2:], 1)
     assert lines[0].startswith("error: Poetry: could not be read (`poetry cache list`")
+
+
+PYTHONS = "mise ls --installed --json python"
+
+
+def test_a_pip_mise_cannot_place_does_not_stop_the_other_languages(
+    cached: Machine, run: Run
+) -> None:
+    cached.inactive_shim("pip")
+    cached.ctx.failing.add(PYTHONS)
+    lines, code = run("languages")
+    assert _acted(cached) == [
+        c for c in CLEANS["languages"] if not c.startswith("pip ")
+    ]
+    assert lines == [f"error: pip: could not be read (`{PYTHONS}` exited 1)"]
+    assert code == 1
 
 
 def test_a_language_tool_that_cannot_start_does_not_stop_the_others(
@@ -1413,6 +1537,22 @@ def test_by_hand_does_not_read_a_missing_folder_as_empty(
     assert code == 0
 
 
+def test_the_strays_get_time_to_be_read_and_by_hand_only_a_little(
+    work: Machine, managers: Machine, run: Run
+) -> None:
+    work.output("docker info", "")
+    run("packages", "docker-build")
+    timeouts = managers.ctx.timeouts
+    assert timeouts["uv tool list"] == timeouts["docker info"] == 300
+    timeouts.clear()
+    run("by-hand")
+    assert "docker info" in timeouts
+    assert DOCKER_DF in timeouts
+    assert [c for c in timeouts if "worktree list" in c]
+    assert [c for c in timeouts if "for-each-ref" in c]
+    assert set(timeouts.values()) == {10}
+
+
 def test_by_hand_never_fails(work: Machine, run: Run) -> None:
     (work.root / "src/lib/tidy.toml").write_text("repos = 3\n")
     work.managers.add("docker")
@@ -1553,14 +1693,51 @@ def test_no_rustup_means_no_toolchain_line(machine: Machine, run: Run) -> None:
     assert code == 0
 
 
-def test_a_pin_file_that_cannot_be_read_counts_for_nothing(
+@pytest.mark.parametrize(
+    ("name", "content"),
+    [
+        ("rust-toolchain", b"\xff"),
+        ("rust-toolchain", b"[toolchain\nchannel = '1.99.1'\n"),
+        ("rust-toolchain.toml", b"[toolchain\n"),
+        ("rust-toolchain.toml", b'toolchain = "1.99.1"\n'),
+        ("rust-toolchain.toml", b"[toolchain]\nchannel = 1.99\n"),
+    ],
+    ids=["not_text", "bad_legacy", "bad_toml", "no_table", "not_a_string"],
+)
+def test_a_pin_file_that_cannot_be_read_fails_the_step_and_removes_nothing(
+    rust: Machine, managers: Machine, run: Run, name: str, content: bytes
+) -> None:
+    _repos(rust, {"me/app/Cargo.toml": ""})
+    (rust.home / "repos/me/app" / name).write_bytes(content)
+    lines, code = run("packages")
+    assert f"me/app/{name}" in next(
+        line
+        for line in lines
+        if line.startswith("error: Rust toolchains: could not be read")
+    )
+    assert code == 1
+    assert not [c for c in managers.ran() if "uninstall" in c]
+
+
+def test_a_pin_file_without_permission_to_read_it_fails_the_step(
     rust: Machine, run: Run
 ) -> None:
-    _repos(rust, {"a/rust-toolchain.toml": 'toolchain = "1.99.1"\n'})
-    not_text = rust.home / "repos" / "b" / "rust-toolchain"
-    not_text.parent.mkdir()
-    not_text.write_bytes(b"\xff")
-    lines, _ = run(check=True)
+    _repos(rust, {"me/app/rust-toolchain": "1.99.1\n"})
+    pin = rust.home / "repos/me/app/rust-toolchain"
+    pin.chmod(0o000)
+    try:
+        _, code = run("packages")
+    finally:
+        pin.chmod(0o644)
+    assert code == 1
+    assert not [c for c in rust.ran() if "uninstall" in c]
+
+
+def test_a_pin_file_that_names_no_channel_pins_nothing(rust: Machine, run: Run) -> None:
+    _repos(
+        rust, {"me/app/rust-toolchain.toml": '[toolchain]\ncomponents = ["clippy"]\n'}
+    )
+    lines, _ = run("packages", check=True)
     assert len(_listed(lines)) == 2
 
 
@@ -1587,21 +1764,77 @@ def test_a_kept_ssh_key_is_not_listed(ssh: Machine, run: Run) -> None:
     assert _listed(lines) == ["ssh-key:old-laptop"]
 
 
-def test_ssh_keys_gh_cannot_list_are_reported_not_passed(
-    machine: Machine, run: Run
-) -> None:
-    machine.output("gh api --paginate --slurp user/gpg_keys", "[]")
-    machine.output(SSH_KEYS, "")
+NO_SCOPE = (
+    "gh: Not Found (HTTP 404)\n"
+    'gh: This API operation needs the "admin:public_key" scope. To request it, run:'
+    "  gh auth refresh -h github.com -s admin:public_key\n"
+)
+SCOPE_ADVICE = (
+    "gh needs the admin:public_key scope:"
+    " run `gh auth refresh -h github.com -s admin:public_key`"
+)
+
+
+def _no_ssh_listing(machine: Machine, stderr: str) -> None:
+    machine.output(SSH_KEYS, '{"message": "Not Found"}')
     machine.ctx.failing.add(SSH_KEYS)
-    lines, code = run(check=True)
-    assert lines == [
-        (
-            "error: GitHub SSH keys: could not be read"
-            " (gh needs the read:public_key scope:"
-            " run `gh auth refresh -h github.com -s read:public_key`)"
-        )
-    ]
+    machine.ctx.stderr[SSH_KEYS] = stderr
+
+
+def test_ssh_keys_gh_cannot_list_are_a_warning_and_the_signing_keys_still_go(
+    github: Machine, run: Run
+) -> None:
+    _no_ssh_listing(github, NO_SCOPE)
+    lines, code = run("github-keys")
+    assert f"warn: GitHub SSH keys: could not be read ({SCOPE_ADVICE})" in lines
+    assert "ok: Removed signing-key:dotfiles: old-mac (bbbbbb)" in lines
+    assert not [line for line in lines if "GitHub SSH keys: clean" in line]
+    assert github.outcomes["github-keys"] == Warn(
+        "1 need you, GitHub SSH keys not checked",
+        hint="run `bake tidy --check --no-tiers --include github-keys`",
+    )
+    assert code == 0
+
+
+def test_ssh_keys_gh_cannot_list_are_a_warning_with_nothing_else_to_do(
+    ssh: Machine, run: Run
+) -> None:
+    _no_ssh_listing(ssh, NO_SCOPE)
+    _, code = run("github-keys")
+    assert ssh.outcomes["github-keys"] == Warn("GitHub SSH keys not checked")
+    assert code == 0
+
+
+def test_the_check_fails_on_ssh_keys_gh_cannot_list(ssh: Machine, run: Run) -> None:
+    _no_ssh_listing(ssh, NO_SCOPE)
+    lines, code = run("github-keys", check=True)
+    assert lines == [f"error: GitHub SSH keys: could not be read ({SCOPE_ADVICE})"]
     assert code == 1
+
+
+@pytest.mark.parametrize(
+    ("stderr", "reason"),
+    [
+        (
+            "To get started with GitHub CLI, please run:  gh auth login\n",
+            "To get started with GitHub CLI, please run:  gh auth login",
+        ),
+        (
+            "error connecting to api.github.com\ncheck your internet connection\n",
+            "error connecting to api.github.com",
+        ),
+        ("", "no error message"),
+    ],
+    ids=["logged_out", "offline", "silent"],
+)
+def test_an_ssh_listing_that_fails_for_another_reason_gives_that_reason(
+    ssh: Machine, run: Run, stderr: str, reason: str
+) -> None:
+    _no_ssh_listing(ssh, stderr)
+    lines, _ = run("github-keys", check=True)
+    assert lines == [
+        f"error: GitHub SSH keys: could not be read (`{SSH_KEYS}` exited 1: {reason})"
+    ]
 
 
 def test_a_broken_claude_skill_link_is_a_stray_tidy_removes(

@@ -39,6 +39,7 @@ class FakeCtx:
         self.envs: list[dict[str, str]] = []
         self.cwds: list[str | None] = []
         self.stdins: list[int | None] = []
+        self.timeouts: dict[str, float | None] = {}  # keyed like stdout
         self.dry_commands: list[list[str]] = []
 
     @contextmanager
@@ -60,6 +61,7 @@ class FakeCtx:
             self.dry_commands.append(self.commands[-1])
             return SimpleNamespace(returncode=0, stdout="", stderr="")
         key = " ".join(self.commands[-1])
+        self.timeouts[key] = kwargs.get("timeout")
         if key in self.not_starting:
             raise FileNotFoundError(2, "No such file or directory", key)
         if key in self.hanging:

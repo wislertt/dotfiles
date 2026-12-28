@@ -189,7 +189,7 @@ def _is_dead(link: Path) -> bool:
 def _in_project(folder: Path) -> bool:
     """Whether a folder is part of a repo or a virtualenv. Homebrew's prefix is a git checkout too, but a tool, not work."""
     folder = folder.resolve()
-    return folder.parts[-2:] == (".venv", "bin") or any(
+    return (folder.parent / "pyvenv.cfg").exists() or any(
         (parent / ".git").exists() and not (parent / "bin/brew").exists()
         for parent in (folder, *folder.parents)
     )
@@ -436,19 +436,24 @@ def scratch_setting(root: Path) -> str | None:
 
 
 def _pinned_channel(path: Path) -> str | None:
+    """The channel a pin file names, if any. One that cannot be read may pin a toolchain, so it is never skipped."""
     try:
         text = path.read_text()
-    except OSError, UnicodeDecodeError:
-        return None
+    except (OSError, UnicodeDecodeError) as exc:
+        raise Unread(f"{path}: {exc}") from exc
     try:
-        table = tomllib.loads(text).get("toolchain")
-        channel = table.get("channel") if isinstance(table, dict) else None
-    except tomllib.TOMLDecodeError:
+        table = tomllib.loads(text).get("toolchain", {})
+    except tomllib.TOMLDecodeError as exc:
+        lines = text.split()
         # the legacy file may hold just the channel
-        channel = next(
-            (line.strip() for line in text.splitlines() if line.strip()), None
-        )
-    return channel if isinstance(channel, str) else None
+        if path.suffix or len(lines) != 1:
+            raise Unread(f"{path}: {exc}") from exc
+        return lines[0]
+    if isinstance(table, dict):
+        channel = table.get("channel")
+        if isinstance(channel, str | None):
+            return channel
+    raise Unread(f"{path}: its toolchain needs to be a table with a channel name")
 
 
 def rust_pins(roots: Iterable[Path]) -> set[str]:

@@ -38,8 +38,9 @@ Apply, and so Setup, removes a skill link that Tidy would remove, when the skill
 - Each cache is cleared by the tool that owns it. One with no such command (npx's folder, the cargo registry) is left alone.
 - `by-hand` also counts git worktrees and branches, scratch folders and Rust `target` folders. Removing them takes judgement, so bake only prints them.
 - Homebrew's cleanup runs with `HOMEBREW_NO_AUTOREMOVE=1`, because it otherwise uninstalls formulas. Only `packages` does that.
-- Mole gets no terminal input, so it cannot ask for a password. The claim above that bake never uses sudo through Mole was wrong: Mole uses a sudo session that is already active, and skips the system caches without one. It also empties the Trash, and has no option for one run that leaves it, so the step says so and stays in its own tier. Bake does not write Mole's whitelist: a whitelist file replaces Mole's defaults, and it is the owner's.
-- What Tidy cannot read fails the step before it removes anything, a private repo that is not checked out and an unknown machine ID included. Read as empty, it would turn declared things into Strays.
+- Mole gets no terminal input, so it cannot ask for a password. The claim above that bake never uses sudo through Mole was wrong: Mole uses a sudo session that is already active, and skips the system caches without one. It also empties the Trash unless its whitelist (`~/.config/mole/whitelist`) names `~/.Trash`, and has no option for one run that leaves it, so the step says so and stays in its own tier. Bake does not write Mole's whitelist: a whitelist file replaces Mole's defaults, and it is the owner's.
+- What Tidy cannot read fails the step before it removes anything, a private repo that is not checked out and an unknown machine ID included. Read as empty, it would turn declared things into Strays. A Rust pin file that cannot be read counts too.
+- The GitHub SSH keys are the exception: Tidy only names them, so in a plain run a listing `gh` refuses is a warning, and expired signing keys are still deleted. With `--check` it fails the step.
 - A Rust toolchain rustup marks active or default is not a Stray, whether a repo pins it or not.
 - `--check` covers the cache tiers too: it shows each tool's preview, or the command when there is none, and fails only on a Stray.
 

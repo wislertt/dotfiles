@@ -1,11 +1,12 @@
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
 from typing import Annotated, NamedTuple, Unpack
@@ -50,6 +51,26 @@ class Source(NamedTuple):
     find: Callable[[Search], list[Stray]]
     tool: str | None = None
     quiet_when_missing: bool = False
+    # bake removes nothing it finds, so a plain run goes on without it
+    only_names: bool = False
+
+
+class Absent(NamedTuple):
+    """A tool that cannot be run, which is a skip and not a failure."""
+
+    tool: str
+    why: str
+
+
+NOT_INSTALLED = "not installed"
+INACTIVE = "not active in mise"
+
+
+class Look(NamedTuple):
+    source: Source
+    strays: Sequence[Stray] = ()
+    absent: Absent | None = None
+    unread: str | None = None
 
 
 class StrayStep(NamedTuple):
@@ -73,6 +94,22 @@ GO = Cleaner(
 
 def _tilde(path: Path) -> str:
     return skills.shown(path, Path.home())
+
+
+def _skip(absent: Iterable[Absent]) -> Skip:
+    tools: dict[str, list[str]] = {}
+    for tool, why in dict.fromkeys(absent):
+        tools.setdefault(why, []).append(tool)
+    return Skip(
+        ", ".join(
+            f"{', '.join(names)} {'is' if len(names) == 1 else 'are'} {why}"
+            for why, names in tools.items()
+        )
+    )
+
+
+def _print_skipped(label: str, absent: Absent) -> None:
+    console.info(f"{label}: skipped, {_skip([absent]).reason}")
 
 
 class TidyMixin(GlobalSkillsMixin):
@@ -147,7 +184,7 @@ class TidyMixin(GlobalSkillsMixin):
                 ),
                 "mole": cache(
                     self._clear_mole,
-                    "Clear user caches with Mole, which also empties the Trash",
+                    "Clear user caches with Mole, which also empties the Trash unless Mole's whitelist names ~/.Trash",
                     tier="heavy",
                 ),
             },
@@ -233,7 +270,9 @@ class TidyMixin(GlobalSkillsMixin):
                 "Delete expired signing keys and list SSH keys",
                 (
                     Source("GitHub signing keys", self._signing_key_strays, "gh"),
-                    Source("GitHub SSH keys", self._ssh_key_strays, "gh"),
+                    Source(
+                        "GitHub SSH keys", self._ssh_key_strays, "gh", only_names=True
+                    ),
                 ),
             ),
             "skills": StrayStep(
@@ -258,53 +297,65 @@ class TidyMixin(GlobalSkillsMixin):
     ) -> StepOutcome | None:
         if step.macos_only and not IS_MACOS:
             return Skip("macOS only")
-        missing = [s.tool for s in step.sources if self._is_missing(s)]
-        if len(missing) == len(step.sources):
-            tools = [tool for tool in dict.fromkeys(missing) if tool]
-            verb = "is" if len(tools) == 1 else "are"
-            return Skip(f"{', '.join(tools)} {verb} not installed")
+        looks = [self._look_for_tool(source) for source in step.sources]
+        absent = [look.absent for look in looks if look.absent]
+        if len(absent) == len(looks):
+            return _skip(absent)
         may_ask = not (check or self.ctx.dry_run)
         try:
             # finding only reads, so a dry run finds them too
             with self.ctx.override_dry_run(False):
-                found, unread = self._find_strays(step.sources, may_ask)
+                looks = self._find_strays(looks, may_ask)
         except SystemExit as exc:
             # bake's runner keeps only the exit code
             if isinstance(exc.code, str):
                 console.error(exc.code, markup=False)
             raise
-        strays = [stray for _, here in found for stray in here]
+        strays = [stray for look in looks for stray in look.strays]
         if check:
             for line in core.check_report(strays):
                 console.text(line, stderr=False)
-        for line in unread:
-            console.error(line, markup=False)
-        if unread or (check and strays):
+            for look in looks:
+                if look.absent and look.absent.why == INACTIVE:
+                    _print_skipped(look.source.label, look.absent)
+        failed = check and bool(strays)
+        for look in looks:
+            if not look.unread:
+                continue
+            line = f"{look.source.label}: could not be read ({look.unread})"
+            if look.source.only_names and not check:
+                console.warning(line, markup=False)
+            else:
+                console.error(line, markup=False)
+                failed = True
+        if failed:
             raise typer.Exit(1)
-        return None if check else self._remove_strays(name, found)
+        return None if check else self._remove_strays(name, looks)
 
-    def _is_missing(self, source: Source) -> bool:
-        return source.tool is not None and self._command(source.tool) is None
+    def _look_for_tool(self, source: Source) -> Look:
+        try:
+            absent = self._absent(source.tool) if source.tool else None
+        except Unread as exc:
+            return Look(source, unread=str(exc))
+        return Look(source, absent=absent)
 
-    def _find_strays(
-        self, sources: Sequence[Source], may_ask: bool
-    ) -> tuple[list[tuple[Source, list[Stray]]], list[str]]:
-        """The Strays of each source that no Keep list names, and a line for each source that could not be read."""
+    def _find_strays(self, looks: Sequence[Look], may_ask: bool) -> list[Look]:
+        """Adds to each source that can be read its Strays that no Keep list names, or why it could not be read after all."""
         roles = self._declared_roles()
         keep = core.keep_list(repo.ROOT, roles)
         path = [Path(p) for p in os.environ.get("PATH", "").split(os.pathsep) if p]
         search = Search(roles, path, keep, may_ask)
-        found: list[tuple[Source, list[Stray]]] = []
-        unread: list[str] = []
-        for source in sources:
-            strays: list[Stray] = []
+
+        def find(look: Look) -> Look:
+            if look.absent or look.unread:
+                return look
             try:
-                if not self._is_missing(source):
-                    strays = source.find(search)
+                strays = look.source.find(search)
             except Unread as exc:
-                unread.append(f"{source.label}: could not be read ({exc})")
-            found.append((source, [s for s in strays if s.key not in keep]))
-        return found, unread
+                return look._replace(unread=str(exc))
+            return look._replace(strays=[s for s in strays if s.key not in keep])
+
+        return [find(look) for look in looks]
 
     def _declared_roles(self) -> list[str]:
         """This machine's roles, failing where a private declaration may be out of sight: what it declares would read as a Stray."""
@@ -322,19 +373,19 @@ class TidyMixin(GlobalSkillsMixin):
             )
         return machines.roles(repo.ROOT, machine_id)
 
-    def _remove_strays(
-        self, name: str, found: list[tuple[Source, list[Stray]]]
-    ) -> StepOutcome | None:
+    def _remove_strays(self, name: str, looks: list[Look]) -> StepOutcome | None:
         failed = left = 0
         brew_uninstalled = False
-        for source, here in found:
+        for source, strays, absent, unread in looks:
             label = source.label
-            if self._is_missing(source):
-                if not source.quiet_when_missing:
-                    console.info(f"{label}: skipped, {source.tool} is not installed")
+            if unread:
                 continue
-            need_you = sum(1 for s in here if not s.remove)
-            removable = [s for s in here if s.remove]
+            if absent:
+                if absent.why == INACTIVE or not source.quiet_when_missing:
+                    _print_skipped(label, absent)
+                continue
+            need_you = sum(1 for s in strays if not s.remove)
+            removable = [s for s in strays if s.remove]
             for stray in removable:
                 if not self._remove(stray):
                     console.warning(f"Could not remove {stray.key}", markup=False)
@@ -356,18 +407,19 @@ class TidyMixin(GlobalSkillsMixin):
             self.ctx.run(["brew", "autoremove"])
         if failed:
             raise typer.Exit(1)
+        notes = [f"{look.source.label} not checked" for look in looks if look.unread]
         if left:
-            return Warn(
-                f"{left} need you",
-                hint=f"run `bake tidy --check --no-tiers --include {name}`",
-            )
-        return None
+            notes.insert(0, f"{left} need you")
+        if not notes:
+            return None
+        hint = f"run `bake tidy --check --no-tiers --include {name}`" if left else ""
+        return Warn(", ".join(notes), hint=hint)
 
     def _clear(self, cleaner: Cleaner, check: bool) -> Skip | None:
         tool, *_ = cleaner.clean
         command = self._command(tool)
-        if command is None:
-            return Skip(f"{tool} is not installed")
+        if isinstance(command, Absent):
+            return _skip([command])
         shown = cleaner.preview if check else cleaner.clean
         if shown:
             self.ctx.run([*command, *shown[1:]], env=cleaner.env, stdin=cleaner.stdin)
@@ -377,7 +429,7 @@ class TidyMixin(GlobalSkillsMixin):
         return None
 
     def _clear_docker_build(self, check: bool) -> StepOutcome | None:
-        if self._command("docker") and not self._docker_runs():
+        if not self._absent("docker") and not self._docker_runs():
             return Skip("Docker is not running")
         # --all adds the build's helper and frontend images, never an image of the user's
         clean = ("docker", "builder", "prune", "--all", "--force")
@@ -389,32 +441,35 @@ class TidyMixin(GlobalSkillsMixin):
             ("pip", "pip", lambda: [Cleaner(("pip", "cache", "purge"))]),
             ("Go", "go", lambda: [GO]),
         )
-        installed = [tool for _, tool, _ in languages if self._command(tool)]
-        if not installed:
-            tools = ", ".join(tool for _, tool, _ in languages)
-            return Skip(f"{tools} are not installed")
+        absent: dict[str, Absent] = {}
         failed = False
         for label, tool, cleaners in languages:
-            if tool not in installed:
-                console.info(f"{label}: skipped, {tool} is not installed")
-                continue
             try:
-                todo = cleaners()
+                if gone := self._absent(tool):
+                    absent[label] = gone
+                    continue
+                for cleaner in cleaners():
+                    failed |= not self._clears(label, cleaner, check)
             except Unread as exc:
                 console.error(f"{label}: could not be read ({exc})", markup=False)
                 failed = True
-                continue
-            for cleaner in todo:
-                try:
-                    self._clear(cleaner, check)
-                except typer.Exit:
-                    failed = True
-                except OSError as exc:
-                    console.error(f"{label}: could not start ({exc})", markup=False)
-                    failed = True
+        if len(absent) == len(languages):
+            return _skip(absent.values())
+        for label, gone in absent.items():
+            _print_skipped(label, gone)
         if failed:
             raise typer.Exit(1)
         return None
+
+    def _clears(self, label: str, cleaner: Cleaner, check: bool) -> bool:
+        try:
+            self._clear(cleaner, check)
+        except typer.Exit:
+            return False
+        except OSError as exc:
+            console.error(f"{label}: could not start ({exc})", markup=False)
+            return False
+        return True
 
     def _poetry_cleaners(self) -> list[Cleaner]:
         listing = self._listing("poetry", "cache", "list")
@@ -434,24 +489,34 @@ class TidyMixin(GlobalSkillsMixin):
         )
         return self._clear(mole, check)
 
-    def _command(self, tool: str) -> tuple[str, ...] | None:
-        """How to run a tool, or None when it is not installed. The mise shim of a tool no config names fails, so that tool is run at its installed version."""
+    def _absent(self, tool: str) -> Absent | None:
+        command = self._command(tool)
+        return command if isinstance(command, Absent) else None
+
+    def _command(self, tool: str) -> tuple[str, ...] | Absent:
+        """How to run a tool. The mise shim of a tool no config names fails, so that tool is run at its installed version."""
         found = shutil.which(tool)
         if found and not self._is_inactive_shim(tool, Path(found)):
             return (tool,)
+        absent = Absent(tool, INACTIVE if found else NOT_INSTALLED)
         package = MISE_PACKAGES.get(tool)
         if package is None or not shutil.which("mise"):
-            return None
+            return absent
         listing = self._listing("mise", "ls", "--installed", "--json", package)
         installed = json.loads(listing or "[]")
         if not installed:
-            return None
+            return absent
         return ("mise", "x", f"{package}@{installed[-1]['version']}", "--", tool)
 
     def _is_inactive_shim(self, tool: str, found: Path) -> bool:
         if found.parts[-3:-1] != ("mise", "shims"):
             return False
-        return self._read(["mise", "which", tool]).returncode != 0
+        result = self._read(["mise", "which", tool])
+        if result.returncode == 0:
+            return False
+        if "not currently active" in result.stderr:
+            return True
+        raise Unread(f"`mise which {tool}` exited {result.returncode}")
 
     def _print_by_hand(self) -> None:
         facts = (
@@ -521,7 +586,7 @@ class TidyMixin(GlobalSkillsMixin):
         return by_hand.scratch_folders(scratch, time.time()) if scratch else []
 
     def _docker_facts(self) -> list[str]:
-        if not self._command("docker"):
+        if self._absent("docker"):
             return []
         if not self._docker_runs(timeout=FACT_TIMEOUT):
             return ["Docker: not running"]
@@ -584,7 +649,7 @@ class TidyMixin(GlobalSkillsMixin):
 
     def _app_strays(self, _: Search) -> list[Stray]:
         info = ""
-        if self._command("brew"):
+        if not self._absent("brew"):
             info = self._listing("brew", "info", "--cask", "--installed", "--json=v2")
         owned = core.apps_owned_by_casks(info)
         # a pkg cask names its receipts, not the apps they install
@@ -603,16 +668,21 @@ class TidyMixin(GlobalSkillsMixin):
         return core.signing_key_strays(found, key.local_key_id(), key.now())
 
     def _ssh_key_strays(self, _: Search) -> list[Stray]:
+        cmd = ("gh", "api", "--paginate", "--slurp", "user/keys")
         result = self._read(
-            ["gh", "api", "--paginate", "--slurp", "user/keys"],
+            cmd,
             # the stored gh login, and no colour in the JSON (bake runs it in a pty)
             env={**dict.fromkeys(signing.GH_TOKEN_VARS), "NO_COLOR": "1"},
         )
         if result.returncode:
-            raise Unread(
-                "gh needs the read:public_key scope:"
-                " run `gh auth refresh -h github.com -s read:public_key`"
-            )
+            if re.search(r'needs the "[^"]+" scope', result.stderr):
+                # reading takes less, but the delete command Tidy names needs this one
+                raise Unread(
+                    "gh needs the admin:public_key scope:"
+                    " run `gh auth refresh -h github.com -s admin:public_key`"
+                )
+            reason = next(iter(result.stderr.splitlines()), "no error message")
+            raise Unread(f"`{shlex.join(cmd)}` exited {result.returncode}: {reason}")
         return core.ssh_key_strays(result.stdout)
 
     def _rust_toolchain_strays(self, _: Search) -> list[Stray]:
@@ -624,12 +694,10 @@ class TidyMixin(GlobalSkillsMixin):
         return core.duplicate_strays(self._copies(search.path), Path.home())
 
     def _copies(self, path: list[Path]) -> list[core.Copy]:
-        tool_bins: dict[str, list[Path]] = {}
-        for key in sorted(core.declared_mise_tools(repo.ROOT)):
-            result = self._read(["mise", "bin-paths", key])
-            # it fails for a tool not installed yet, which has no duplicates
-            if result.returncode == 0:
-                tool_bins[key] = [Path(p) for p in result.stdout.split()]
+        tool_bins = {
+            key: [Path(p) for p in self._listing("mise", "bin-paths", key).split()]
+            for key in sorted(core.declared_mise_tools(repo.ROOT))
+        }
         ignore = [
             *map(Path, SYSTEM_BIN_DIRS),
             # mise shims and project virtualenvs are not installs
@@ -677,7 +745,9 @@ class TidyMixin(GlobalSkillsMixin):
         uninstall: tuple[str, ...],
         _: Search,
     ) -> list[Stray]:
-        command = self._command(tool) or (tool,)
+        command = self._command(tool)
+        if isinstance(command, Absent):
+            raise Unread(_skip([command]).reason)
         return [
             Stray(tool, name, remove=((*command, *uninstall, name),))
             for name in parse(self._listing(*command, *listing))
