@@ -284,16 +284,27 @@ def _is_executable(path: Path) -> bool:
 
 def mise_installs(listing: str) -> dict[str, list[Path]]:
     """Each tool's version folders, old versions included, from `mise ls --installed --json`."""
-    return {
-        tool: [Path(version["install_path"]) for version in versions]
-        for tool, versions in json.loads(listing or "{}").items()
-    }
+    try:
+        return {
+            tool: [Path(version["install_path"]) for version in versions]
+            for tool, versions in dict(json.loads(listing)).items()
+        }
+    except (ValueError, TypeError, KeyError) as exc:
+        raise Unread(
+            f"`mise ls --installed --json` gave no usable list: {exc!r}"
+        ) from exc
 
 
-def _is_inside(folder: Path, parents: Iterable[Path]) -> bool:
+def _is_inside(folder: Path, versions: Iterable[Path]) -> bool:
     # PATH can name a version by a link such as `latest`
     spellings = (folder, folder.resolve())
-    return any(f.is_relative_to(parent) for parent in parents for f in spellings)
+    # a version can itself be a link `mise link` made to another manager's folder, so it stays unresolved
+    installs = [
+        install
+        for version in versions
+        for install in (version, version.parent.resolve() / version.name)
+    ]
+    return any(f.is_relative_to(install) for install in installs for f in spellings)
 
 
 def other_copies(

@@ -699,7 +699,6 @@ class TidyMixin(GlobalSkillsMixin):
         }
         ignore = [
             *map(Path, SYSTEM_BIN_DIRS),
-            # mise shims and virtualenvs are not installs
             *(
                 p
                 for p in path

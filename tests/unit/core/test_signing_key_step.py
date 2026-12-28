@@ -269,6 +269,54 @@ def test_publish_skips_when_gh_is_not_logged_in(fake_ctx: FakeCtx) -> None:
     assert _cmds(fake_ctx, "gh api") == []
 
 
+def _auth_status(error: str) -> str:
+    # gh calls the token invalid when it is offline too: only the last line tells
+    return (
+        "github.com\n"
+        "  X Failed to log in to github.com account ann (keyring)\n"
+        "  - The token in keyring is invalid.\n"
+        "  - To re-authenticate, run: gh auth refresh -h github.com\n"
+        f"  - Error: {error}\n"
+    )
+
+
+OFFLINE = 'Get "https://api.github.com/": dial tcp: lookup api.github.com: no such host'
+BAD_LOGIN = "HTTP 401: Bad credentials (https://api.github.com/)"
+BAD_TOKEN = 'non-200 OK status code: 401 Unauthorized body: "Bad credentials"'
+TIMEOUT = "Timeout trying to log in to github.com account ann (keyring)"
+LOGGED_OUT = "You are not logged into any GitHub hosts. To log in, run: gh auth login\n"
+
+
+@pytest.mark.parametrize(
+    ("stderr", "reason", "advises_login"),
+    [
+        (_auth_status(OFFLINE), OFFLINE, False),
+        (f"github.com\n  X {TIMEOUT}\n", TIMEOUT, False),
+        (_auth_status(BAD_LOGIN), BAD_LOGIN, True),
+        (_auth_status(BAD_TOKEN), BAD_TOKEN, True),
+        (LOGGED_OUT, "gh is not logged in", True),
+        ("", "gh is not logged in", True),
+    ],
+    ids=["offline", "timeout", "bad_login", "bad_token", "logged_out", "silent"],
+)
+def test_a_failed_login_check_gives_its_reason_and_login_advice_only_for_a_bad_login(
+    fake_ctx: FakeCtx,
+    capsys: pytest.CaptureFixture[str],
+    stderr: str,
+    reason: str,
+    advises_login: bool,
+) -> None:
+    status = "gh auth status --hostname github.com"
+    fake_ctx.failing.add(status)
+    fake_ctx.stderr[status] = stderr
+    _key(fake_ctx, interactive=True).publish(signing.LocalKey("AAAA", "FPR-AAAA", NOW))
+    printed = " ".join(capsys.readouterr().err.split())
+    assert reason in printed
+    assert ("run `gh auth login`" in printed) is advises_login
+    assert ("not logged in" in printed) is advises_login
+    assert _cmds(fake_ctx, "gh api") == []
+
+
 def test_publish_without_the_scope_and_no_terminal_only_warns(
     fake_ctx: FakeCtx,
     monkeypatch: pytest.MonkeyPatch,
@@ -304,9 +352,14 @@ def test_publish_without_the_scope_asks_gh_for_it_in_a_terminal(
         ("gh: Bad credentials (HTTP 401)\n", "gh: Bad credentials (HTTP 401)"),
         ("gh: Not Found (HTTP 404)\n", "gh: Not Found (HTTP 404)"),
         ("error connecting to api.github.com\n", "error connecting to api.github.com"),
+        (
+            "mise WARN  a tool is missing\ngh: Bad credentials (HTTP 401)\n",
+            "uploaded: gh: Bad credentials (HTTP 401)",
+        ),
+        ("mise ERROR gh is not installed\n", "mise ERROR gh is not installed"),
         ("", "no error message"),
     ],
-    ids=["bad_login", "not_found", "offline", "silent"],
+    ids=["bad_login", "not_found", "offline", "shim_warning", "shim_error", "silent"],
 )
 def test_a_listing_that_fails_for_another_reason_shows_it_and_asks_for_no_scope(
     fake_ctx: FakeCtx,
