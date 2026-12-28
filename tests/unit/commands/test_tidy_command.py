@@ -20,6 +20,8 @@ from src.python.core import tidy as tidy_core
 from src.python.core.skills import OwnSkill, Skill, ToolSkill
 from tests.unit.conftest import FakeCtx
 
+MISE_INSTALLS = "mise ls --installed --json"
+
 
 class Machine:
     """A temp home, PATH and set of installed managers standing in for the real machine."""
@@ -32,6 +34,7 @@ class Machine:
         self.ctx = ctx
         self.monkeypatch = monkeypatch
         self.managers: set[str] = set()
+        ctx.stdout[MISE_INSTALLS] = "{}"
         self.shims: set[str] = set()
         self.outcomes: dict[str, object] = {}
         self.path: list[Path] = []
@@ -790,21 +793,154 @@ def test_a_copy_of_a_declared_mise_tool_is_a_stray_reported_once(
     lines, _ = run(check=True)
     run()
     assert _listed(lines) == [f"duplicate:{jq['brew'] / 'jq'}"]
-    assert {c[0] for c in machine.ran()} == {"mise"}  # only `mise bin-paths`
+    assert {c[0] for c in machine.ran()} == {"mise"}
 
 
-@pytest.mark.parametrize(
-    "place",
-    ["mise/shims", "project/.venv/bin", "usr-bin"],
-    ids=["shims", "venv", "system"],
-)
-def test_shims_project_virtualenvs_and_system_directories_are_not_copies(
+@pytest.mark.parametrize("place", ["mise/shims", "usr-bin"], ids=["shims", "system"])
+def test_shims_and_system_directories_are_not_copies(
     machine: Machine, jq: dict[str, Path], run: Run, place: str
 ) -> None:
     other = _exe(machine.home / place, "jq")
     machine.set_path(jq["mise"], other)
     lines, _ = run(check=True)
     assert lines == []
+
+
+@pytest.mark.parametrize("name", [".venv", "env", "tools-3.14"])
+def test_a_virtualenv_of_any_name_holds_no_copies(
+    machine: Machine, jq: dict[str, Path], run: Run, name: str
+) -> None:
+    venv = machine.home / "project" / name
+    other = _exe(venv / "bin", "jq")
+    (venv / "pyvenv.cfg").touch()
+    machine.set_path(jq["mise"], other, jq["brew"])
+    lines, _ = run(check=True)
+    assert _listed(lines) == [f"duplicate:{jq['brew'] / 'jq'}"]
+
+
+def test_a_link_to_a_virtualenvs_bin_folder_holds_no_copies(
+    machine: Machine, jq: dict[str, Path], run: Run
+) -> None:
+    venv = machine.home / "project/env"
+    other = _exe(venv / "bin", "jq")
+    (venv / "pyvenv.cfg").touch()
+    link = machine.home / "tools"
+    link.symlink_to(other)
+    machine.set_path(jq["mise"], link)
+    lines, _ = run(check=True)
+    assert lines == []
+
+
+def test_a_folder_only_named_like_a_virtualenv_holds_copies(
+    machine: Machine, jq: dict[str, Path], run: Run
+) -> None:
+    other = _exe(machine.home / "project/.venv/bin", "jq")
+    machine.set_path(jq["mise"], other)
+    lines, _ = run(check=True)
+    assert _listed(lines) == ["duplicate:~/project/.venv/bin/jq"]
+
+
+@pytest.fixture
+def old_jq(machine: Machine, jq: dict[str, Path], tmp_path: Path) -> Path:
+    """An older jq mise still has, beside the active one."""
+    old = tmp_path / "mise" / "installs" / "jq-versions" / "1.7.0"
+    _exe(old / "bin", "jq")
+    installs = {"jq": [{"install_path": str(p)} for p in (old, jq["mise"])]}
+    machine.output(MISE_INSTALLS, json.dumps(installs))
+    return old
+
+
+@pytest.mark.parametrize("version", ["1.7.0", "latest"])
+def test_an_old_version_mise_installed_is_not_a_copy_and_another_source_is(
+    machine: Machine, jq: dict[str, Path], old_jq: Path, run: Run, version: str
+) -> None:
+    (old_jq.parent / "latest").symlink_to(old_jq.name)
+    machine.set_path(old_jq.parent / version / "bin", jq["brew"])
+    lines, _ = run(check=True)
+    assert _listed(lines) == [f"duplicate:{jq['brew'] / 'jq'}"]
+
+
+def test_an_old_version_is_not_a_copy_when_mises_data_folder_is_a_link(
+    machine: Machine, jq: dict[str, Path], old_jq: Path, tmp_path: Path, run: Run
+) -> None:
+    (old_jq.parent / "latest").symlink_to(old_jq.name)
+    data = tmp_path / "linked-mise"
+    data.symlink_to(tmp_path / "mise")
+    tool = data / "installs/jq-versions"
+    machine.output(
+        MISE_INSTALLS, json.dumps({"jq": [{"install_path": str(tool / "1.7.0")}]})
+    )
+    machine.set_path(jq["mise"], tool / "latest/bin")
+    lines, _ = run(check=True)
+    assert lines == []
+
+
+def test_a_copy_from_another_source_added_with_mise_link_is_still_a_stray(
+    machine: Machine, jq: dict[str, Path], old_jq: Path, run: Run
+) -> None:
+    linked = old_jq.parent / "brew"
+    linked.symlink_to(jq["brew"])
+    machine.output(MISE_INSTALLS, json.dumps({"jq": [{"install_path": str(linked)}]}))
+    machine.set_path(jq["mise"], jq["brew"])
+    lines, _ = run(check=True)
+    assert _listed(lines) == [f"duplicate:{jq['brew'] / 'jq'}"]
+
+
+@pytest.mark.parametrize(
+    "listing",
+    [
+        "",
+        "not json",
+        "null",
+        "[1]",
+        '{"jq": null}',
+        '{"jq": [1]}',
+        '{"jq": [{"version": "1.7.0"}]}',
+        '{"jq": [{"install_path": null}]}',
+    ],
+)
+def test_an_installs_listing_that_makes_no_sense_fails_the_step(
+    machine: Machine, jq: dict[str, Path], run: Run, listing: str
+) -> None:
+    del jq
+    machine.output(MISE_INSTALLS, listing)
+    lines, code = run("packages", check=True)
+    assert len(lines) == 1
+    assert lines[0].startswith("error: Copies of mise tools: could not be read (")
+    assert code == 1
+
+
+@pytest.mark.parametrize("listing", ["{}", "[]", '{"jq": []}'])
+def test_an_empty_installs_listing_hides_no_copy(
+    machine: Machine, jq: dict[str, Path], run: Run, listing: str
+) -> None:
+    machine.output(MISE_INSTALLS, listing)
+    lines, _ = run("packages", check=True)
+    assert _listed(lines) == [f"duplicate:{jq['brew'] / 'jq'}"]
+
+
+def test_a_copy_inside_another_mise_tools_folder_is_a_stray(
+    machine: Machine, jq: dict[str, Path], tmp_path: Path, run: Run
+) -> None:
+    other = tmp_path / "mise" / "installs" / "python" / "3.14"
+    machine.output(
+        MISE_INSTALLS, json.dumps({"python": [{"install_path": str(other)}]})
+    )
+    machine.set_path(jq["mise"], _exe(other / "bin", "jq"))
+    lines, _ = run(check=True)
+    assert _listed(lines) == [f"duplicate:{other / 'bin/jq'}"]
+
+
+def test_a_mise_that_cannot_list_its_installs_fails_the_step(
+    machine: Machine, jq: dict[str, Path], run: Run
+) -> None:
+    del jq
+    machine.ctx.failing.add(MISE_INSTALLS)
+    lines, code = run("packages", check=True)
+    assert lines == [
+        f"error: Copies of mise tools: could not be read (`{MISE_INSTALLS}` exited 1)"
+    ]
+    assert code == 1
 
 
 def test_a_declared_tool_mise_has_not_installed_is_not_reported(
@@ -1152,6 +1288,9 @@ def test_only_a_real_run_asks_for_a_missing_gh_scope(
     listing = "gh api --paginate --slurp user/gpg_keys"
     machine.output(listing, "")
     machine.ctx.failing.add(listing)
+    machine.ctx.stderr[listing] = (
+        'gh: This API operation needs the "admin:gpg_key" scope.\n'
+    )
     machine.ctx.dry_run = dry_run
     machine.monkeypatch.setattr("sys.stdin.isatty", lambda: True)
     with patch("src.python.core.signing.subprocess.run") as refresh:

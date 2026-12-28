@@ -22,6 +22,9 @@ TITLE_PREFIX = "dotfiles: "
 GH_TOKEN_VARS = ("GITHUB_TOKEN", "GH_TOKEN")
 _TITLE = re.compile(rf"^{re.escape(TITLE_PREFIX)}.* \(([0-9a-f]{{6}})\)$")
 _IOREG_UUID = re.compile(r'"IOPlatformUUID" = "([^"]+)"')
+_MISSING_SCOPE = re.compile(r'needs the "[^"]+" scope')
+_LOGIN_ERROR = re.compile(r"- Error: (?P<error>.+)|(?P<timeout>Timeout trying .+)")
+_BAD_LOGIN = re.compile(r"\b401\b|Bad credentials")
 _UID_EMAIL = re.compile(r"<([^<>]+)>")
 
 
@@ -74,6 +77,24 @@ def parse_secret_key(colons: str) -> LocalKey | None:
         return None
     expires = datetime.fromtimestamp(int(sec[6]), UTC) if sec[6].strip() else None
     return LocalKey(sec[4], fingerprint, expires, frozenset(emails))
+
+
+def lacks_scope(stderr: str) -> bool:
+    """Whether `gh api` failed because the login lacks a scope: gh then names the scope it needs."""
+    return bool(_MISSING_SCOPE.search(stderr))
+
+
+def gh_error(stderr: str) -> str:
+    """gh's first error line. When gh is a mise shim, mise's own lines can come before it."""
+    lines = [line for line in stderr.splitlines() if line.strip()]
+    from_gh = (line for line in lines if not line.startswith("mise "))
+    return next(from_gh, lines[0] if lines else "no error message")
+
+
+def login_error(stderr: str) -> str | None:
+    """Why `gh auth status` failed. It calls the token invalid even when it is offline, so only its error line tells."""
+    match = _LOGIN_ERROR.search(stderr)
+    return (match["error"] or match["timeout"]).strip() if match else None
 
 
 def signing_email(value: str) -> str:
@@ -353,14 +374,22 @@ class SigningKey:
         if shutil.which("gh") is None:
             console.warning("gh is not installed, so the GPG key is not uploaded")
             return None
-        if self._gh_run("auth", "status", "--hostname", "github.com").returncode:
-            console.warning(
-                "gh is not logged in, so the GPG key is not uploaded; run `gh auth login`, then `bake update`"
-            )
+        login = self._gh_run("auth", "status", "--hostname", "github.com")
+        if login.returncode:
+            error = login_error(login.stderr)
+            if error and not _BAD_LOGIN.search(error):
+                message = f"gh could not check its login, so the GPG key is not uploaded: {error}"
+            else:
+                reason = f" ({error})" if error else ""
+                message = (
+                    f"gh is not logged in{reason}, so the GPG key is not uploaded;"
+                    " run `gh auth login`, then `bake update`"
+                )
+            console.warning(message, markup=False)
             return None
         listing = ("api", "--paginate", "--slurp", "user/gpg_keys")
         result = self._gh_run(*listing)
-        if result.returncode and self.interactive:
+        if result.returncode and self.interactive and lacks_scope(result.stderr):
             # The login lacks admin:gpg_key, and the browser approves it once per machine
             subprocess.run(
                 ["gh", "auth", "refresh", "-h", "github.com", "-s", "admin:gpg_key"],
@@ -368,6 +397,13 @@ class SigningKey:
                 check=False,
             )
             result = self._gh_run(*listing)
+        if result.returncode and not lacks_scope(result.stderr):
+            console.warning(
+                "gh could not list the GPG keys on GitHub, so the GPG key is not uploaded:"
+                f" {gh_error(result.stderr)}",
+                markup=False,
+            )
+            return None
         if result.returncode:
             console.warning(
                 "gh lacks the admin:gpg_key scope, so the GPG key is not uploaded; "

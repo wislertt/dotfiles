@@ -1,6 +1,5 @@
 import json
 import os
-import re
 import shlex
 import shutil
 import subprocess
@@ -675,13 +674,13 @@ class TidyMixin(GlobalSkillsMixin):
             env={**dict.fromkeys(signing.GH_TOKEN_VARS), "NO_COLOR": "1"},
         )
         if result.returncode:
-            if re.search(r'needs the "[^"]+" scope', result.stderr):
+            if signing.lacks_scope(result.stderr):
                 # reading takes less, but the delete command Tidy names needs this one
                 raise Unread(
                     "gh needs the admin:public_key scope:"
                     " run `gh auth refresh -h github.com -s admin:public_key`"
                 )
-            reason = next(iter(result.stderr.splitlines()), "no error message")
+            reason = signing.gh_error(result.stderr)
             raise Unread(f"`{shlex.join(cmd)}` exited {result.returncode}: {reason}")
         return core.ssh_key_strays(result.stdout)
 
@@ -700,10 +699,14 @@ class TidyMixin(GlobalSkillsMixin):
         }
         ignore = [
             *map(Path, SYSTEM_BIN_DIRS),
-            # mise shims and project virtualenvs are not installs
-            *(p for p in path if p.parts[-2:] in (("mise", "shims"), (".venv", "bin"))),
+            *(
+                p
+                for p in path
+                if p.parts[-2:] == ("mise", "shims") or core.is_virtualenv_bin(p)
+            ),
         ]
-        return core.other_copies(tool_bins, path, ignore)
+        listing = self._listing("mise", "ls", "--installed", "--json")
+        return core.other_copies(tool_bins, path, ignore, core.mise_installs(listing))
 
     def _brew_strays(self, search: Search) -> list[Stray]:
         found = brewfiles.paths(repo.ROOT, search.roles)
