@@ -2,9 +2,6 @@ version = 1
 revision = 5
 requires-python = ">=3.11"
 
-[options]
-exclude-newer = "2026-12-26T14:12:50.681752Z"
-
 [[package]]
 name = "annotated-doc"
 version = "0.0.7"
@@ -25,7 +22,7 @@ wheels = [
 
 [[package]]
 name = "bakefile"
-version = "0.0.147"
+version = "0.0.149"
 source = { registry = "https://pypi.org/simple/" }
 dependencies = [
     { name = "beautysh" },
@@ -40,9 +37,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "uv" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c7/8b/dc466a1cea7399b5fc6e00d41ec7be7aa3591b0b8df4e20a918b71d834cf/bakefile-0.0.147.tar.gz", hash = "sha256:f8bb6510b668838fbfce3666054e838928d5360c0d0da73cb32f84a52ce0b2d8", size = 441381, upload-time = "2026-12-26T05:47:50.97Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a9/51/22d090da1c13878205ecc432331c42a99ef03542e49b3752a18ff796a745/bakefile-0.0.149.tar.gz", hash = "sha256:817f9a0c3f5b6b337dcccc86c76bf5a6cc6e6cad5e2aaffaac8f2bcd1061a3c2", size = 446504, upload-time = "2026-12-28T00:17:24.79Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/6c/86/cae5e7e94b51e938799dac56498dd2d8de7debbe56c9c14707b4df4d4b2d/bakefile-0.0.147-py3-none-any.whl", hash = "sha256:7140ca0cb5587eaadbc8e6ec3e870e364af839ffe212717de41f4db96d8e58ad", size = 490143, upload-time = "2026-12-26T05:47:49.684Z" },
+    { url = "https://files.pythonhosted.org/packages/d5/fc/1ba82ab7a5f256e7545e53ed141d677d41f26c815f745aa1a6f2fef3f96e/bakefile-0.0.149-py3-none-any.whl", hash = "sha256:ad51a011d02fa2e40302b208bdc109979e19a97d27b1b5e2a1e0e39365f3292b", size = 496239, upload-time = "2026-12-28T00:17:23.168Z" },
 ]
 
 [package.optional-dependencies]
@@ -143,7 +140,7 @@ dependencies = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "bakefile", extras = ["locked"], specifier = "==0.0.147" }]
+requires-dist = [{ name = "bakefile", extras = ["locked"], specifier = "==0.0.149" }]
 
 [[package]]
 name = "pydantic"
@@ -322,11 +319,11 @@ wheels = [
 
 [[package]]
 name = "python-dotenv"
-version = "1.2.4"
+version = "1.2.5"
 source = { registry = "https://pypi.org/simple/" }
-sdist = { url = "https://files.pythonhosted.org/packages/74/26/2fbeedb218a787a5eea551c7532cac4e009f83d689dd2faa0d0353473f86/python_dotenv-1.2.4.tar.gz", hash = "sha256:f0d53e69935a851c0dcc78f3ab7aaccd8cabef0b92382b576b824212902873c0", size = 60824, upload-time = "2026-10-01T05:36:10Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/82/6c/4ad2b1fd498588b670e69dede1e18e9e12674789105b7bf0e373abbd06f2/python_dotenv-1.2.5.tar.gz", hash = "sha256:1167a9181eac99aaee333b23145ef2c9c4f616bb079738aa7f4ccd2bbcaac245", size = 73214, upload-time = "2026-12-26T03:55:13.294Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/60/d1/38f3a3405989a89ac18390803e70c6ad7c7760da4f9b83cbeca0c44a0c72/python_dotenv-1.2.4-py3-none-any.whl", hash = "sha256:42269a8a5b3fd54ffa6f3d84b18abed50064717576b4ecf03dc4a55d8aa04fdc", size = 23266, upload-time = "2026-10-01T05:36:08.633Z" },
+    { url = "https://files.pythonhosted.org/packages/d8/a4/fcf237989bf55cbec89815d0520bc804748ff216537b905b8bc1efa902b6/python_dotenv-1.2.5-py3-none-any.whl", hash = "sha256:073c49d7fb901a4825ab4a42bb8c4b18e1a13b7b920344888a6f40dc1f9ae300", size = 25450, upload-time = "2026-12-26T03:55:11.797Z" },
 ]
 
 [[package]]
@@ -426,7 +423,7 @@ wheels = [
 
 [[package]]
 name = "typer"
-version = "0.29.5"
+version = "0.30.1"
 source = { registry = "https://pypi.org/simple/" }
 dependencies = [
     { name = "annotated-doc" },
@@ -435,9 +432,9 @@ dependencies = [
     { name = "rich" },
     { name = "shellingham" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a8/84/3551659d0d3d54c329b8ac35754c17e4e1270f59910c2c1e5a13f7366d29/typer-0.29.5.tar.gz", hash = "sha256:10a9806f2b03a5579ab2ebce39c5daba9c268b61b1a3e485db040ea0e1342e68", size = 209246, upload-time = "2026-12-18T15:48:00.796Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/18/51/023fa24a8cae06262fa95852a55cf91f243b32cc353af74fe23b2cfb770a/typer-0.30.1.tar.gz", hash = "sha256:bd3dc915be19531d07f0414cef6b93353168238b323a310b48175d1c11aaedb0", size = 212779, upload-time = "2026-12-26T13:11:23.797Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0b/83/931bcfca2b987c78713060d24dcd017f39584588d0a6e0caafff037a4089/typer-0.29.5-py3-none-any.whl", hash = "sha256:4faa8363dddaf3637e17aa3c172ae6d8e036da07cf8956d405e9acaff78d737b", size = 124255, upload-time = "2026-12-18T15:47:59.879Z" },
+    { url = "https://files.pythonhosted.org/packages/8f/1a/2e6a4175e32b1761f722d58d0cabcf3120ba4b6f36d83600d93c67a299d8/typer-0.30.1-py3-none-any.whl", hash = "sha256:598887a1a4367d0d2ff3d94006e35a60acd410a6911c63d1df4250e70391b0bd", size = 124277, upload-time = "2026-12-26T13:11:22.272Z" },
 ]
 
 [[package]]
