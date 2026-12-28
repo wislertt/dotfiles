@@ -24,39 +24,41 @@ class Stray:
         return f"{self.kind}:{self.name}"
 
 
-# where Tidy looks: a label, the Stray kinds found there and the tool it needs
-SOURCES: tuple[tuple[str, tuple[str, ...], str | None], ...] = (
-    ("Homebrew", ("brew", "cask"), "brew"),
-    ("uv tools", ("uv",), "uv"),
-    ("cargo crates", ("cargo",), "cargo"),
-    ("npm globals", ("npm",), "npm"),
-    ("pnpm globals", ("pnpm",), "pnpm"),
-    ("PATH", ("dead-link",), None),
-    ("Old tool-manager folders", ("leftover",), None),
-    ("~/.local/bin", ("local-bin",), None),
-    ("Apps", ("app",), None),
-    ("Rust toolchains", ("rust-toolchain",), "rustup"),
-    ("Copies of mise tools", ("duplicate",), "mise"),
-    ("GitHub signing keys", ("signing-key",), "gh"),
-    ("GitHub SSH keys", ("ssh-key",), "gh"),
-    ("Skills", ("skill-link", "skill", "apm"), None),
-)
+# where each Stray step looks: a label, the Stray kinds found there and the tool it needs
+SOURCES: dict[str, tuple[tuple[str, tuple[str, ...], str | None], ...]] = {
+    "packages": (
+        ("Homebrew", ("brew", "cask"), "brew"),
+        ("uv tools", ("uv",), "uv"),
+        ("cargo crates", ("cargo",), "cargo"),
+        ("npm globals", ("npm",), "npm"),
+        ("pnpm globals", ("pnpm",), "pnpm"),
+        ("Rust toolchains", ("rust-toolchain",), "rustup"),
+        ("Copies of mise tools", ("duplicate",), "mise"),
+    ),
+    "leftovers": (
+        ("PATH", ("dead-link",), None),
+        ("Old tool-manager folders", ("leftover",), None),
+        ("~/.local/bin", ("local-bin",), None),
+    ),
+    "apps": (("Apps", ("app",), None),),
+    "github-keys": (
+        ("GitHub signing keys", ("signing-key",), "gh"),
+        ("GitHub SSH keys", ("ssh-key",), "gh"),
+    ),
+    "skills": (("Skills", ("skill-link", "skill", "apm"), None),),
+}
 
 # most machines have no Rust, so its absence is not worth a line
 QUIET_WHEN_MISSING = frozenset({"rustup"})
 
 
-def cache_cleaners(
-    volumes: bool, is_macos: bool
-) -> tuple[tuple[str, str, tuple[str, ...]], ...]:
-    """What `--caches` runs: a label, the tool it needs and the command."""
-    docker = ("docker", "system", "prune", "--all", "--force")
-    return (
-        ("Docker", "docker", (*docker, "--volumes") if volumes else docker),
-        ("uv", "uv", ("uv", "cache", "clean")),
-        # without a terminal Mole skips the system caches that need sudo
-        *((("Mole", "mo", ("mo", "clean")),) if is_macos else ()),
-    )
+def poetry_caches(listing: str) -> list[str]:
+    """Cache names from `poetry cache list`; its virtualenvs are not among them."""
+    return [
+        line.strip()
+        for line in listing.splitlines()
+        if line.strip() and not line.startswith("No caches")
+    ]
 
 
 # what to do about a Stray bake leaves to the owner, by kind
@@ -401,7 +403,7 @@ PIN_FILES = ("rust-toolchain.toml", "rust-toolchain")
 
 
 def repos_roots(root: Path) -> list[Path]:
-    """The folders `src/lib/tidy.toml` names under `repos`, where Tidy looks for Rust pins."""
+    """The folders `src/lib/tidy.toml` names under `repos`, where Tidy looks for Rust pins and `by-hand` for git repos."""
     path = root / "src/lib/tidy.toml"
     if not path.is_file():
         return []

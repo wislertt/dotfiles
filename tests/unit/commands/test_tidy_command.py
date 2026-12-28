@@ -1,10 +1,17 @@
 import json
+import os
 import re
+import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 import pytest
+import typer
+from bake import Context, Skip, Warn
+from bake.cli.common.obj import BakefileObject
+from typer.core import TyperCommand
 
 from src.python import bakefile
 from src.python.commands import tidy
@@ -24,6 +31,7 @@ class Machine:
         self.ctx = ctx
         self.monkeypatch = monkeypatch
         self.managers: set[str] = set()
+        self.outcomes: dict[str, object] = {}  # what each step of the last run returned
         self.path: list[Path] = []
         self.applications = home / "Applications-root"
         self.applications.mkdir()
@@ -116,7 +124,8 @@ class Machine:
         )
 
     def ran(self) -> list[list[str]]:
-        return self.ctx.commands
+        dry = self.ctx.dry_commands
+        return [c for c in self.ctx.commands if c not in dry]
 
 
 def _exe(directory: Path, name: str) -> Path:
@@ -141,21 +150,36 @@ def machine(
 
 Run = Callable[..., tuple[list[str], int]]
 
+STRAYS = ("packages", "leftovers", "apps", "github-keys", "skills")
+CACHES = (
+    "uv",
+    "docker-build",
+    "homebrew",
+    "npm",
+    "mise",
+    "trivy",
+    "pre-commit",
+    "languages",
+)
+
 
 @pytest.fixture
 def run(bakebook: bakefile.MyBakebook, machine: Machine) -> Run:
-    """Runs tidy; returns the listed lines and the exit code."""
-    del machine  # set up first
+    """Runs the named steps of tidy (every Stray step by default) in plan order; returns the printed lines and the exit code."""
 
-    def _run(check: bool = False, **options: bool) -> tuple[list[str], int]:
+    def _run(*names: str, check: bool = False) -> tuple[list[str], int]:
+        steps = bakebook.tidy(check=check, plan=True)
+        machine.outcomes = {}
+        code = 0
         with patch.object(tidy, "console") as console:
-            code = 0
-            try:
-                bakebook.tidy(check=check, **options)
-            except SystemExit as exit_:
-                if isinstance(exit_.code, str):
-                    raise
-                code = int(exit_.code or 0)
+            for name in (n for batch in steps.run_order() for n in batch):
+                if name not in (names or STRAYS):
+                    continue
+                try:
+                    machine.outcomes[name] = steps[name].run()
+                except (SystemExit, typer.Exit) as failed:
+                    machine.outcomes[name] = failed
+                    code = 1
         # status lines carry their level, as the console's icon would show it
         marks = {
             "echo": "",
@@ -258,7 +282,7 @@ def test_tidy_removes_every_stray_without_asking_then_autoremoves(
 ) -> None:
     lines, code = run()
     assert code == 0
-    assert lines[-1] == "Removed 2. Nothing needs you"
+    assert "ok: Removed cask:firefox" in lines
     assert brew.ran()[-3:] == [
         ["brew", "uninstall", "wget"],
         ["brew", "uninstall", "--cask", "firefox"],
@@ -604,8 +628,10 @@ def test_a_keep_entry_without_a_kind_or_reason_fails_clearly(
     machine: Machine, run: Run, entry: str
 ) -> None:
     machine.keep(entry)
-    with pytest.raises(SystemExit, match="keep.toml"):
-        run(check=True)
+    lines, code = run("leftovers", check=True)
+    assert lines[0].startswith("error: ")
+    assert "keep.toml" in lines[0]
+    assert code == 1
 
 
 def test_a_dead_link_in_a_system_directory_is_not_reported(
@@ -688,7 +714,6 @@ def test_the_check_shows_what_tidy_removes_then_what_needs_you_by_kind(
         "  cargo:typos-cli",
         "  npm:typescript",
         "  pnpm:tsx",
-        "",
         f"Needs you (1): run the command, or keep it with {KEEP_HINT}",
         "",
         "leftover (1): outside home, so it needs sudo",
@@ -713,98 +738,370 @@ def test_tidy_says_what_it_checked_removed_and_left(
         "ok: npm globals: clean",
         "ok: Removed pnpm:tsx",
         "ok: pnpm globals: clean",
+        "info: Copies of mise tools: skipped, mise is not installed",
         "ok: PATH: clean",
         "info: Old tool-manager folders: 1 need you",
         "ok: ~/.local/bin: clean",
-        "info: Copies of mise tools: skipped, mise is not installed",
-        "info: GitHub signing keys: skipped, gh is not installed",
-        "info: GitHub SSH keys: skipped, gh is not installed",
         "ok: Skills: clean",
-        "Removed 4. 1 could not be removed. 2 need you: run `bake tidy --check`",
+    ]
+    assert managers.outcomes["leftovers"] == Warn(
+        "1 need you", hint="run `bake tidy --check -n --include leftovers`"
+    )
+
+
+def test_a_step_with_nothing_to_look_at_is_a_skip(machine: Machine, run: Run) -> None:
+    run()
+    assert machine.outcomes["apps"] == Skip("macOS only")
+    assert machine.outcomes["github-keys"] == Skip("gh is not installed")
+
+
+def test_the_steps_run_in_order_from_strays_to_the_heavy_one(
+    bakebook: bakefile.MyBakebook,
+) -> None:
+    steps = bakebook.tidy(plan=True)
+    order = [(steps[n].tier, n) for batch in steps.run_order() for n in batch]
+    assert order == [
+        *(("strays", name) for name in (*STRAYS, "by-hand")),
+        *(("caches", name) for name in CACHES),
+        ("heavy", "mole"),
     ]
 
 
-DOCKER_PRUNE = ["docker", "system", "prune", "--all", "--force"]
+@pytest.fixture
+def live(
+    bakebook: bakefile.MyBakebook,
+    fake_ctx: FakeCtx,
+    machine: Machine,
+    monkeypatch: pytest.MonkeyPatch,
+) -> Callable[..., int]:
+    """Runs tidy through bake's own step runner, with only the commands faked; returns the exit code."""
+    del machine
+
+    class RunnerCtx(Context):
+        def run(self, cmd: Any, **kwargs: Any) -> Any:
+            if kwargs.get("dry_run") is None:
+                kwargs["dry_run"] = self.dry_run
+            return fake_ctx.run(cmd, **kwargs)
+
+    def _run(dry_run: bool = False, **options: Any) -> int:
+        obj = BakefileObject(
+            chdir=None,
+            file_name="bakefile.py",
+            bakebook_name="bakebook",
+            dry_run=dry_run,
+        )
+        ctx = RunnerCtx(TyperCommand("tidy"), obj=obj)
+        monkeypatch.setattr(bakefile.MyBakebook, "ctx", ctx)
+        try:
+            bakebook.tidy(**options)
+        except typer.Exit as failed:
+            return failed.exit_code
+        return 0
+
+    return _run
 
 
-def test_caches_are_left_alone_without_the_flag(machine: Machine, run: Run) -> None:
-    machine.output("docker info", "")
-    machine.managers.add("mo")
-    run()
-    assert DOCKER_PRUNE not in machine.ran()
-    assert ["mo", "clean"] not in machine.ran()
+def test_a_plain_run_takes_no_cache_step(
+    machine: Machine, live: Callable[..., int]
+) -> None:
+    machine.managers |= {"uv", "npm", "mo"}
+    machine.output("npm ls -g --depth=0 --json", "{}")
+    assert live() == 0
+    assert ["uv", "tool", "list"] in machine.ran()
+    assert not [c for c in machine.ran() if "cache" in c or c[0] == "mo"]
 
 
-def test_caches_clears_docker_without_volumes_and_mole_on_macos(
+def test_a_failed_step_does_not_stop_the_others_and_the_run_fails(
+    managers: Machine, live: Callable[..., int]
+) -> None:
+    managers.ctx.failing |= {"cargo uninstall typos-cli", "uv cache prune"}
+    assert live(tier=["strays", "caches"]) == 1
+    assert ["pnpm", "remove", "-g", "tsx"] in managers.ran()
+    assert ["npm", "cache", "clean", "--force"] in managers.ran()
+
+
+@pytest.fixture
+def ssh(machine: Machine) -> Machine:
+    machine.output("gh api --paginate --slurp user/gpg_keys", "[]")
+    keys = [{"id": 7, "title": "old-laptop"}, {"id": 9, "title": "work-mac"}]
+    machine.output("gh api --paginate --slurp user/keys", json.dumps([keys]))
+    return machine
+
+
+def test_a_dry_run_reads_the_strays_and_only_prints_the_removals(
+    ssh: Machine, managers: Machine, live: Callable[..., int]
+) -> None:
+    del ssh
+    assert live(dry_run=True) == 0
+    assert ["uv", "tool", "uninstall", "ruff"] in managers.ctx.dry_commands
+    assert not [c for c in managers.ran() if "uninstall" in c or "remove" in c]
+
+
+def test_a_dry_run_of_the_check_lists_the_strays(
+    ssh: Machine, live: Callable[..., int], capsys: pytest.CaptureFixture[str]
+) -> None:
+    del ssh
+    assert live(dry_run=True, check=True) == 1
+    printed = capsys.readouterr()
+    assert "ssh-key:old-laptop" in printed.out + printed.err
+    assert "JSONDecodeError" not in printed.out + printed.err
+
+
+def test_a_dry_run_says_removed_of_nothing(managers: Machine, run: Run) -> None:
+    managers.ctx.dry_run = True
+    lines, code = run()
+    assert "info: uv tools: would remove 2" in lines
+    assert not [line for line in lines if "Removed" in line]
+    assert code == 0
+
+
+def test_a_dry_run_never_asks_for_a_missing_gh_scope(
     machine: Machine, run: Run
+) -> None:
+    listing = "gh api --paginate --slurp user/gpg_keys"
+    machine.output(listing, "")
+    machine.ctx.failing.add(listing)
+    machine.ctx.dry_run = True
+    machine.monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    with patch("src.python.core.signing.subprocess.run") as refresh:
+        run("github-keys", check=True)
+    refresh.assert_not_called()
+
+
+def test_a_bad_keep_list_fails_the_step_with_its_reason_and_removes_nothing(
+    managers: Machine, run: Run
+) -> None:
+    managers.keep('"uv:ruff" = ""\n')
+    lines, code = run("packages")
+    assert code == 1
+    assert "one-line reason" in lines[0]
+    assert not [c for c in managers.ran() if "uninstall" in c]
+
+
+@pytest.fixture
+def cached(machine: Machine) -> Machine:
+    """Every cache tool installed, trivy and go only through mise."""
+    machine.monkeypatch.setattr(tidy, "IS_MACOS", True)
+    machine.managers |= {"uv", "brew", "npm", "pre-commit", "pip", "mo"}
+    machine.output("docker info", "")
+    machine.output("poetry cache list", "PyPI\n_default_cache\n")
+    for tool, version in (("trivy", "0.77.0"), ("go", "1.27.1")):
+        machine.output(
+            f"mise ls --installed --json {tool}", json.dumps([{"version": version}])
+        )
+    return machine
+
+
+POETRY_AND_PIP = [
+    "poetry cache clear PyPI --all --no-interaction",
+    "poetry cache clear _default_cache --all --no-interaction",
+    "pip cache purge",
+]
+CLEANS = {
+    "uv": ["uv cache prune"],
+    "docker-build": ["docker builder prune --all --force"],
+    "homebrew": ["brew cleanup --prune=all"],
+    "npm": ["npm cache clean --force"],
+    "mise": ["mise cache clear"],
+    "trivy": ["mise x trivy@0.77.0 -- trivy clean --all"],
+    "pre-commit": ["pre-commit clean"],
+    "languages": [
+        *POETRY_AND_PIP,
+        "mise x go@1.27.1 -- go clean -cache -modcache",
+    ],
+    "mole": ["mo clean"],
+}
+PREVIEWS = {
+    "homebrew": ["brew cleanup --prune=all --dry-run"],
+    "languages": ["mise x go@1.27.1 -- go clean -n -cache -modcache"],
+    "mole": ["mo clean --dry-run"],
+}
+# the commands of a step whose tool has no preview
+ONLY_NAMED = {
+    **{step: cleans for step, cleans in CLEANS.items() if step not in PREVIEWS},
+    "languages": POETRY_AND_PIP,
+}
+READS = ("docker info", "poetry cache list", "mise ls")
+
+
+def _acted(machine: Machine) -> list[str]:
+    """The commands run, without the ones that only read."""
+    return [c for c in map(" ".join, machine.ran()) if not c.startswith(READS)]
+
+
+@pytest.mark.parametrize("step", CLEANS)
+def test_a_cache_step_clears_with_the_tools_own_command(
+    cached: Machine, run: Run, step: str
+) -> None:
+    _, code = run(step)
+    assert (_acted(cached), code) == (CLEANS[step], 0)
+
+
+@pytest.mark.parametrize("step", CLEANS)
+def test_the_check_of_a_cache_step_shows_its_preview_or_its_command(
+    cached: Machine, run: Run, step: str
+) -> None:
+    lines, code = run(step, check=True)
+    assert (_acted(cached), code) == (PREVIEWS.get(step, []), 0)
+    assert lines == [f"Would run `{c}`" for c in ONLY_NAMED.get(step, [])]
+
+
+@pytest.mark.parametrize("step", CLEANS)
+def test_a_cache_step_without_its_tool_is_a_skip(
+    machine: Machine, run: Run, step: str
 ) -> None:
     machine.monkeypatch.setattr(tidy, "IS_MACOS", True)
-    machine.output("docker info", "")
-    machine.managers.add("mo")
-    lines, code = run(caches=True)
-    assert code == 0
-    assert DOCKER_PRUNE in machine.ran()
-    assert ["mo", "clean"] in machine.ran()
-    assert "ok: Docker: caches cleared" in lines
-    assert "ok: Mole: caches cleared" in lines
+    _, code = run(step)
+    assert isinstance(machine.outcomes[step], Skip)
+    assert (machine.ran(), code) == ([], 0)
 
 
-def test_caches_clears_the_uv_cache(machine: Machine, run: Run) -> None:
-    machine.managers.add("uv")
-    lines, code = run(caches=True)
-    assert code == 0
-    assert ["uv", "cache", "clean"] in machine.ran()
-    assert "ok: uv: caches cleared" in lines
+def test_docker_not_running_is_a_skip(cached: Machine, run: Run) -> None:
+    cached.ctx.failing.add("docker info")
+    run("docker-build")
+    assert cached.outcomes["docker-build"] == Skip("Docker is not running")
 
 
-def test_caches_skips_uv_when_it_is_not_installed(machine: Machine, run: Run) -> None:
-    lines, _ = run(caches=True)
-    assert ["uv", "cache", "clean"] not in machine.ran()
-    assert "info: uv: skipped, uv is not installed" in lines
+def test_mole_runs_on_macos_only(cached: Machine, run: Run) -> None:
+    cached.monkeypatch.setattr(tidy, "IS_MACOS", False)
+    run("mole")
+    assert cached.outcomes["mole"] == Skip("macOS only")
+    assert cached.ran() == []
 
 
-def test_volumes_adds_unused_docker_volumes(machine: Machine, run: Run) -> None:
-    machine.output("docker info", "")
-    run(caches=True, volumes=True)
-    assert [*DOCKER_PRUNE, "--volumes"] in machine.ran()
+def test_one_language_that_fails_does_not_stop_the_others(
+    cached: Machine, run: Run
+) -> None:
+    cached.ctx.failing.add("pip cache purge")
+    _, code = run("languages")
+    assert (_acted(cached), code) == (CLEANS["languages"], 1)
 
 
-def test_volumes_without_caches_fails_and_removes_nothing(
+def test_a_missing_language_is_one_line(cached: Machine, run: Run) -> None:
+    cached.managers.remove("poetry")
+    lines, _ = run("languages")
+    assert lines == ["info: Poetry: skipped, poetry is not installed"]
+
+
+def test_poetry_without_caches_clears_nothing(cached: Machine, run: Run) -> None:
+    cached.output("poetry cache list", "No caches found\n")
+    run("languages")
+    assert _acted(cached) == CLEANS["languages"][2:]
+
+
+def test_trivy_outside_mise_is_run_as_it_is(cached: Machine, run: Run) -> None:
+    cached.output("mise ls --installed --json trivy", "[]")
+    cached.managers.add("trivy")
+    run("trivy")
+    assert _acted(cached) == ["trivy clean --all"]
+
+
+DAY = 86400
+BRANCH_FORMAT = "%(HEAD)%09%(committerdate:unix)%09%(refname:short)"
+
+
+def _aged(path: Path, days: int) -> None:
+    then = time.time() - days * DAY - 60
+    os.utime(path, (then, then))
+
+
+@pytest.fixture
+def work(machine: Machine) -> Machine:
+    """Two repos under the repos root, one with linked worktrees and branches."""
+    _repos(machine, {"me/app/Cargo.toml": "", "me/notes/README.md": ""})
+    app, notes = (machine.home / "repos/me" / name for name in ("app", "notes"))
+    for folder in (app / ".git", notes / ".git", app / "target"):
+        folder.mkdir()
+    trees = [machine.home / "trees" / name for name in ("old", "new")]
+    for tree, days in zip(trees, (40, 3), strict=True):
+        tree.mkdir(parents=True)
+        (tree / ".git").write_text("")
+        _aged(tree / ".git", days)
+    machine.output(
+        f"git -C {app} worktree list --porcelain",
+        "\n".join(f"worktree {p}\nHEAD abc\n" for p in (app, *trees)),
+    )
+    now = int(time.time())
+    machine.output(
+        f"git -C {app} for-each-ref --format={BRANCH_FORMAT} refs/heads",
+        f"*\t{now - 900 * DAY}\tmain\n \t{now - 50 * DAY - 60}\tfix\n \t{now}\tnew\n",
+    )
+    return machine
+
+
+def test_by_hand_prints_the_facts_and_passes(work: Machine, run: Run) -> None:
+    scratch = work.home / "vault/repos/wislertt/agent-home/.scratch"
+    (scratch / "cleaning").mkdir(parents=True)
+    _aged(scratch / "cleaning", 12)
+    (scratch / "a-file").write_text("")
+    (work.home / ".cargo/registry").mkdir(parents=True)
+    lines, code = run("by-hand")
+    assert (work.outcomes["by-hand"], code) == (None, 0)
+    assert lines == [
+        "Git worktrees: 2, oldest ~/trees/old (40 days)",
+        "Local branches, without each repo's checked-out one: 2, oldest fix in ~/repos/me/app (50 days)",
+        "Rust target folders: 1",
+        "  ~/repos/me/app/target",
+        "Folders in ~/vault/repos/wislertt/agent-home/.scratch: 1",
+        "  cleaning (12 days)",
+        "Cargo registry: ~/.cargo/registry",
+    ]
+
+
+def test_by_hand_prints_the_same_with_the_check_and_in_a_dry_run(
+    work: Machine, run: Run
+) -> None:
+    plain = run("by-hand")
+    assert run("by-hand", check=True) == plain
+    work.ctx.dry_run = True
+    assert run("by-hand") == plain
+    assert work.ctx.dry_commands == []
+
+
+def test_by_hand_counts_the_worktrees_of_a_submodule(work: Machine, run: Run) -> None:
+    app = work.home / "repos/me/app"
+    (app / ".gitmodules").write_text("")
+    (app / "private").mkdir()
+    (app / "private/.git").write_text("gitdir: ../.git/modules/private\n")
+    work.output(
+        f"git -C {app / 'private'} worktree list --porcelain",
+        f"worktree {app}/.git/modules/private\n\nworktree /gone\n",
+    )
+    lines, _ = run("by-hand")
+    assert lines[0] == "Git worktrees: 3, oldest ~/trees/old (40 days)"
+
+
+def test_by_hand_counts_docker_images_and_unused_volumes(
     machine: Machine, run: Run
 ) -> None:
-    machine.output("docker info", "")
-    lines, code = run(volumes=True)
-    assert code == 1
-    assert lines == ["error: --volumes needs --caches"]
-    assert machine.ran() == []
+    machine.output("docker image ls --quiet", "a\nb\n")
+    machine.output("docker ps --all --quiet", "c\n")
+    machine.output("docker volume ls --quiet --filter dangling=true", "v\nw\n")
+    lines, _ = run("by-hand")
+    assert "Docker images: 2 (containers: 1)" in lines
+    assert "Docker volumes no container uses: 2" in lines
 
 
-def test_caches_skips_docker_when_it_is_not_running_and_mole_off_macos(
-    machine: Machine, run: Run
-) -> None:
-    machine.output("docker info", "")
-    machine.ctx.failing.add("docker info")
-    machine.managers.add("mo")
-    lines, code = run(caches=True)
-    assert code == 0
-    assert "info: Docker: skipped, Docker is not running" in lines
-    assert DOCKER_PRUNE not in machine.ran()
-    assert ["mo", "clean"] not in machine.ran()
+def test_by_hand_never_fails(work: Machine, run: Run) -> None:
+    (work.root / "src/lib/tidy.toml").write_text("repos = 3\n")
+    work.output("docker image ls --quiet", "")
+    work.ctx.failing.add("docker image ls --quiet")
+    lines, code = run("by-hand")
+    assert (work.outcomes["by-hand"], code) == (None, 0)
+    assert lines[0].startswith("Git: could not be read")
+    assert "Docker: not running" in lines
 
 
-def test_a_failed_cache_clear_fails_tidy(machine: Machine, run: Run) -> None:
-    machine.output("docker info", "")
-    machine.ctx.failing.add(" ".join(DOCKER_PRUNE))
-    lines, code = run(caches=True)
-    assert code == 1
-    assert "warn: Docker: could not clear caches" in lines
-
-
-def test_the_check_ignores_caches(machine: Machine, run: Run) -> None:
-    machine.output("docker info", "")
-    _, code = run(check=True, caches=True)
-    assert code == 0
-    assert DOCKER_PRUNE not in machine.ran()
+def test_by_hand_on_a_machine_without_any_of_it(machine: Machine, run: Run) -> None:
+    lines, code = run("by-hand")
+    assert (lines, code) == (
+        [
+            "Git worktrees: 0",
+            "Local branches, without each repo's checked-out one: 0",
+            "Folders in ~/vault/repos/wislertt/agent-home/.scratch: 0",
+        ],
+        0,
+    )
 
 
 HOST = "aarch64-apple-darwin"
@@ -920,14 +1217,6 @@ def test_a_pin_file_that_cannot_be_read_counts_for_nothing(
 
 SSH_KEYS = "gh api --paginate --slurp user/keys"
 DELETE_SSH_KEY = "env -u GITHUB_TOKEN -u GH_TOKEN gh ssh-key delete"
-
-
-@pytest.fixture
-def ssh(machine: Machine) -> Machine:
-    machine.output("gh api --paginate --slurp user/gpg_keys", "[]")
-    keys = [{"id": 7, "title": "old-laptop"}, {"id": 9, "title": "work-mac"}]
-    machine.output(SSH_KEYS, json.dumps([keys]))
-    return machine
 
 
 def test_every_github_ssh_key_is_only_named_with_the_command_to_delete_it(

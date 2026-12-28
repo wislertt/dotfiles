@@ -28,3 +28,15 @@ Setup removes a Global skill only when its previous install deployed it and the 
 ## Amendment (2026-11-28): Apply removes the links of undeclared skills
 
 Apply, and so Setup, removes a skill link that Tidy would remove, when the skill it names is undeclared: a broken link in `~/.agents/skills` or `~/.claude/skills`, or any link in `~/.claude/skills`. Declared means in the bakebook or deployed by the lock; a name on a Keep list (`skill:` or `skill-link:`) is left. A link holds no content and Apply owns the skill links, so dropping a skill from the bakebook should not leave an agent a link to trip on until the next Tidy. A declared skill's broken link stays (Setup installs its target, and the Assert names it), a Tool skill's link is never touched, and a skill folder is still only named by Tidy. Everything else above stands.
+
+## Amendment (2026-12-28): Tidy runs in steps, and caches are tiers
+
+`bake tidy` is a stepped command. This replaces the `--caches` paragraph above: `--caches` and `--volumes` are gone. The tier `strays` is the plain run, `caches` (`-s`) clears what rebuilds itself, and `heavy` (`-a`) adds Mole. A plain run stays safe at any time, and what slows other work is chosen on purpose.
+
+- Tidy removes no Docker image or volume any more, only the build cache: an image may be in use soon and a volume can hold a local database. The step `by-hand` counts both.
+- The uv cache is pruned (`uv cache prune`), not emptied, because running environments link into it.
+- Each cache is cleared by the tool that owns it. One with no such command (npx's folder, the cargo registry) is left alone.
+- `by-hand` also counts git worktrees and branches, scratch folders and Rust `target` folders. Removing them takes judgement, so bake only prints them.
+- `--check` covers the cache tiers too: it shows each tool's preview, or the command when there is none, and fails only on a Stray.
+
+Everything else above stands.

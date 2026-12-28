@@ -35,12 +35,27 @@ class FakeCtx:
         self.commands: list[list[str]] = []
         self.envs: list[dict[str, str]] = []
         self.cwds: list[str | None] = []
+        self.dry_commands: list[
+            list[str]
+        ] = []  # those of `commands` a dry run only prints
+
+    @contextmanager
+    def override_dry_run(self, dry_run: bool) -> Generator[None]:
+        original, self.dry_run = self.dry_run, dry_run
+        try:
+            yield
+        finally:
+            self.dry_run = original
 
     def run(self, cmd: list[str] | str, **kwargs: Any) -> SimpleNamespace:
         self.commands.append(cmd.split() if isinstance(cmd, str) else cmd)
         self.envs.append(kwargs.get("env") or {})
         cwd = kwargs.get("cwd")
         self.cwds.append(None if cwd is None else str(cwd))
+        dry_run = kwargs.get("dry_run")
+        if self.dry_run if dry_run is None else dry_run:
+            self.dry_commands.append(self.commands[-1])
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
         key = " ".join(self.commands[-1])
         returncode = 1 if key in self.failing else self.returncode
         if kwargs.get("check", True) and returncode:
