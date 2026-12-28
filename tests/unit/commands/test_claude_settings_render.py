@@ -132,16 +132,28 @@ def test_a_dry_run_of_apply_writes_nothing_and_names_the_steps_it_leaves_out(
     assert fake_ctx.dry_commands == fake_ctx.commands
     err = " ".join(capsys.readouterr().err.split())
     assert "Would render Claude Code permissions" in err
-    assert "Not covered by this dry run: skill links" in err
+    assert (
+        "Not covered by this dry run: skill links. The Assert below names some of what is missing."
+        in err
+    )
 
 
 @pytest.mark.parametrize(
     ("change", "said"),
     [
-        (lambda source: None, "Claude Code permissions: nothing to render"),
+        (
+            lambda source: None,
+            "Claude Code permissions: rendered file is up to date; mise may still change settings.json",
+        ),
         (
             lambda source: source.unlink(),
             "Would remove the rendered Claude Code permissions",
+        ),
+        (
+            lambda source: source.write_text(
+                json.dumps({"permissions": {"allow": ["Bash(git diff)"]}})
+            ),
+            "Would render Claude Code permissions",
         ),
     ],
 )
@@ -160,4 +172,30 @@ def test_a_dry_run_compares_with_the_last_render(
     before = _snapshot(home)
     bakebook._render_claude_settings(force=False)
     assert _snapshot(home) == before
+    assert said in " ".join(capsys.readouterr().err.split())
+
+
+@pytest.mark.parametrize(
+    ("force", "said"),
+    [
+        (False, "Claude Code permissions: rendered file is up to date"),
+        (True, "Would render Claude Code permissions"),
+    ],
+)
+def test_a_forced_dry_run_says_it_would_drop_an_entry_added_to_the_live_settings(
+    bakebook: bakefile.MyBakebook,
+    fake_ctx: FakeCtx,
+    home: Path,
+    source: Path,
+    capsys: pytest.CaptureFixture[str],
+    force: bool,
+    said: str,
+) -> None:
+    del source
+    (home / ".claude" / "settings.json").write_text(
+        json.dumps({"permissions": {"allow": ["Bash(ls)"]}})
+    )
+    bakebook._render_claude_settings(force=False)
+    fake_ctx.dry_run = True
+    bakebook._render_claude_settings(force=force)
     assert said in " ".join(capsys.readouterr().err.split())

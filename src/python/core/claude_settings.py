@@ -56,7 +56,7 @@ def preview(key: str, source: Path, live: Path, out: Path, *, force: bool) -> st
     """What `render` would do, without doing it."""
     text = merge_source(key, source, live, force=force)
     if text == (out.read_text() if out.is_file() else None):
-        return f"Claude Code {key}: nothing to render"
+        return f"Claude Code {key}: rendered file is up to date; mise may still change settings.json"
     if text is None:
         return f"Would remove the rendered Claude Code {key}"
     return f"Would render Claude Code {key}, which mise merges into the settings"
