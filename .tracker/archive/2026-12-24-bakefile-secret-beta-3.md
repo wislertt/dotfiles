@@ -1,0 +1,3 @@
+- **Repeated work**: moving the bakefile pin to the next beta is the same hand edit each time: `pyproject.toml`, `mise.toml`, `uv.lock`, the renamed `.mise/locks/pipx-bakefile/<version>~<hash>/` folder, and the version, path and digest in `mise.lock`, then `bake mc sync`, which here rewrote `CONTRIBUTING.md` and `bake.lock`.
+- **Automated checks**: a commit made with a scratch `HOME`, to keep the `lint` hook off the real fnox config, cannot sign until `GNUPGHOME` points at the real gpg folder.
+- **Read**: `docs/agents/debrief.md`

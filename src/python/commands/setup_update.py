@@ -120,8 +120,7 @@ class SetupUpdateMixin(
         steps = super()._get_setup_dev_steps(**options)
         # bakelib's brew steps run a blanket `brew upgrade`, and Homebrew holds only the Brewfiles
         steps.remove("brew-update", "brew-upgrade", "brew-cleanup", "mise")
-        # TODO: drop the old name uv-python-upgrade once uv.lock has the bakefile release that renames it; `uv python upgrade` belongs to Update
-        steps.remove(*({"uv-python-upgrade", "uv-python-install"} & steps.keys()))
+        steps.remove("uv-python-install")
         # a plain run sets up the whole machine, while bakelib's default may stop at tools
         steps.set_default_tier("platform")
         platform = partial(SetupDevStep, tier="platform", at="platform")
