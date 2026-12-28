@@ -22,6 +22,7 @@ TITLE_PREFIX = "dotfiles: "
 GH_TOKEN_VARS = ("GITHUB_TOKEN", "GH_TOKEN")
 _TITLE = re.compile(rf"^{re.escape(TITLE_PREFIX)}.* \(([0-9a-f]{{6}})\)$")
 _IOREG_UUID = re.compile(r'"IOPlatformUUID" = "([^"]+)"')
+_MISSING_SCOPE = re.compile(r'needs the "[^"]+" scope')
 _UID_EMAIL = re.compile(r"<([^<>]+)>")
 
 
@@ -74,6 +75,15 @@ def parse_secret_key(colons: str) -> LocalKey | None:
         return None
     expires = datetime.fromtimestamp(int(sec[6]), UTC) if sec[6].strip() else None
     return LocalKey(sec[4], fingerprint, expires, frozenset(emails))
+
+
+def lacks_scope(stderr: str) -> bool:
+    """Whether `gh api` failed because the login lacks a scope: gh then names the scope it needs."""
+    return bool(_MISSING_SCOPE.search(stderr))
+
+
+def gh_error(stderr: str) -> str:
+    return next(iter(stderr.splitlines()), "no error message")
 
 
 def signing_email(value: str) -> str:
@@ -360,7 +370,7 @@ class SigningKey:
             return None
         listing = ("api", "--paginate", "--slurp", "user/gpg_keys")
         result = self._gh_run(*listing)
-        if result.returncode and self.interactive:
+        if result.returncode and self.interactive and lacks_scope(result.stderr):
             # The login lacks admin:gpg_key, and the browser approves it once per machine
             subprocess.run(
                 ["gh", "auth", "refresh", "-h", "github.com", "-s", "admin:gpg_key"],
@@ -368,6 +378,13 @@ class SigningKey:
                 check=False,
             )
             result = self._gh_run(*listing)
+        if result.returncode and not lacks_scope(result.stderr):
+            console.warning(
+                "gh could not list the GPG keys on GitHub, so the GPG key is not uploaded:"
+                f" {gh_error(result.stderr)}",
+                markup=False,
+            )
+            return None
         if result.returncode:
             console.warning(
                 "gh lacks the admin:gpg_key scope, so the GPG key is not uploaded; "

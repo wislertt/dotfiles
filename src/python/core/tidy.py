@@ -186,10 +186,14 @@ def _is_dead(link: Path) -> bool:
     return False
 
 
+def is_virtualenv_bin(folder: Path) -> bool:
+    return (folder.resolve().parent / "pyvenv.cfg").exists()
+
+
 def _in_project(folder: Path) -> bool:
     """Whether a folder is part of a repo or a virtualenv. Homebrew's prefix is a git checkout too, but a tool, not work."""
     folder = folder.resolve()
-    return (folder.parent / "pyvenv.cfg").exists() or any(
+    return is_virtualenv_bin(folder) or any(
         (parent / ".git").exists() and not (parent / "bin/brew").exists()
         for parent in (folder, *folder.parents)
     )
@@ -278,16 +282,37 @@ def _is_executable(path: Path) -> bool:
     return path.is_file() and os.access(path, os.X_OK)
 
 
+def mise_installs(listing: str) -> dict[str, list[Path]]:
+    """Each tool's version folders, old versions included, from `mise ls --installed --json`."""
+    return {
+        tool: [Path(version["install_path"]) for version in versions]
+        for tool, versions in json.loads(listing or "{}").items()
+    }
+
+
+def _is_inside(folder: Path, parents: Iterable[Path]) -> bool:
+    # PATH can name a version by a link such as `latest`
+    spellings = (folder, folder.resolve())
+    return any(f.is_relative_to(parent) for parent in parents for f in spellings)
+
+
 def other_copies(
     tool_bins: Mapping[str, Sequence[Path]],
     path: Iterable[Path],
     ignore: Iterable[Path],
+    installs: Mapping[str, Sequence[Path]],
 ) -> list[Copy]:
-    """Executables on PATH that share a name with one a declared tool ships, outside its own folders."""
+    """Executables on PATH that share a name with one a declared tool ships, outside every version of it mise installed."""
     skip = set(ignore)
     dirs = list(dict.fromkeys(path))
     found: list[Copy] = []
     for tool, own in tool_bins.items():
+        versions = installs.get(tool, ())
+        elsewhere = [
+            d
+            for d in dirs
+            if d not in own and d not in skip and not _is_inside(d, versions)
+        ]
         names = sorted(
             {
                 p.name
@@ -300,8 +325,8 @@ def other_copies(
         for name in names:
             found += [
                 Copy(tool, name, d / name)
-                for d in dirs
-                if d not in own and d not in skip and _is_executable(d / name)
+                for d in elsewhere
+                if _is_executable(d / name)
             ]
     return found
 
