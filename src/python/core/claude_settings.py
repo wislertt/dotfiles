@@ -29,16 +29,34 @@ def combine(
     return combined
 
 
-def render(key: str, source: Path, live: Path, out: Path, *, force: bool) -> None:
-    """Writes the merge source for `key`, or removes it when there is no source."""
+def merge_source(key: str, source: Path, live: Path, *, force: bool) -> str | None:
+    """The text of the merge source for `key`, or None when there is no source; writes nothing."""
     if not source.is_file():
-        out.unlink(missing_ok=True)
-        return
+        return None
     try:
         current = json.loads(live.read_text()) if live.is_file() else {}
     except json.JSONDecodeError as e:
         raise ValueError(f"{live} is not valid JSON: {e}") from e
     ours = json.loads(source.read_text()).get(key, {})
     combined = combine(ours, current.get(key) or {}, force=force)
+    return json.dumps({key: combined}, indent=4) + "\n"
+
+
+def render(key: str, source: Path, live: Path, out: Path, *, force: bool) -> None:
+    """Writes the merge source for `key`, or removes it when there is no source."""
+    text = merge_source(key, source, live, force=force)
+    if text is None:
+        out.unlink(missing_ok=True)
+        return
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps({key: combined}, indent=4) + "\n")
+    out.write_text(text)
+
+
+def preview(key: str, source: Path, live: Path, out: Path, *, force: bool) -> str:
+    """What `render` would do, without doing it."""
+    text = merge_source(key, source, live, force=force)
+    if text == (out.read_text() if out.is_file() else None):
+        return f"Claude Code {key}: rendered file is up to date; mise may still change settings.json"
+    if text is None:
+        return f"Would remove the rendered Claude Code {key}"
+    return f"Would render Claude Code {key}, which mise merges into the settings"
