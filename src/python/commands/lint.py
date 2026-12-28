@@ -58,7 +58,8 @@ class LintMixin(PythonSpace):
                     raise SystemExit(1)
             if shutil.which("brew"):
                 self.ctx.run(
-                    ["brew", "bundle", "list", "--file", str(brewfile), "--cask"]
+                    ["brew", "bundle", "list", "--file", str(brewfile), "--cask"],
+                    env={"HOMEBREW_NO_AUTO_UPDATE": "1"},
                 )
 
     def _lint_secret_writers(self) -> None:

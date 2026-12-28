@@ -30,7 +30,7 @@ Public dotfiles, linked with mise and driven by `bake`; the `private/` submodule
 
 ### Secrets and bake verbs
 
-- Pass a secret to a program at start, as an env var or argument fetched with `bake secret get`.
+- Pass a secret to a program at start, as an env var: `NAME="$(bake secret get KEY)" some-command`.
 - Never write a secret into a file we manage. A file a tool owns and writes itself is disposable: leave it alone.
 - Keep each verb to its job: `bake secret refresh` only refreshes the cache, a fetch function only fetches.
 - Put anything that starts or changes a service in a script in `src/bin/`.

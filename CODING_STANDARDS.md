@@ -6,6 +6,10 @@ Mechanical rules live in the automated checks (`bake lint --all-tiers`). This fi
 
 Write here the judgement calls a review applies: each as the rule, one line of reason, and a bad and good pair where one helps.
 
+## Tests
+
+- A test of an override or hand-off first makes the upstream value differ, and fakes only the process boundary, so removing the code under test fails it. A default equal to the override, or a fake above the hand-off, passes with the code gone.
+
 ## Comments
 
 - A comment is one line, and only for a non-obvious why.
