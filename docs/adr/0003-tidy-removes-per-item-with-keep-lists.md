@@ -28,3 +28,20 @@ Setup removes a Global skill only when its previous install deployed it and the 
 ## Amendment (2026-11-28): Apply removes the links of undeclared skills
 
 Apply, and so Setup, removes a skill link that Tidy would remove, when the skill it names is undeclared: a broken link in `~/.agents/skills` or `~/.claude/skills`, or any link in `~/.claude/skills`. Declared means in the bakebook or deployed by the lock; a name on a Keep list (`skill:` or `skill-link:`) is left. A link holds no content and Apply owns the skill links, so dropping a skill from the bakebook should not leave an agent a link to trip on until the next Tidy. A declared skill's broken link stays (Setup installs its target, and the Assert names it), a Tool skill's link is never touched, and a skill folder is still only named by Tidy. Everything else above stands.
+
+## Amendment (2026-12-28): Tidy runs in steps, and caches are tiers
+
+`bake tidy` is a stepped command. This replaces the `--caches` paragraph above: `--caches` and `--volumes` are gone. The tier `strays` is the plain run, `caches` (`-s`) clears what rebuilds itself, and `heavy` (`-a`) adds Mole. A plain run stays safe at any time, and what slows other work is chosen on purpose.
+
+- Tidy removes no Docker image or volume any more, only the build cache: an image may be in use soon and a volume can hold a local database. The step `by-hand` counts the ones no container uses. The build cache goes whole (`docker builder prune --all`): without `--all`, Docker keeps its helper and frontend images, which are build cache too.
+- The uv cache is pruned (`uv cache prune`), not emptied, because running environments link into it.
+- Each cache is cleared by the tool that owns it. One with no such command (npx's folder, the cargo registry) is left alone.
+- `by-hand` also counts git worktrees and branches, scratch folders and Rust `target` folders. Removing them takes judgement, so bake only prints them.
+- Homebrew's cleanup runs with `HOMEBREW_NO_AUTOREMOVE=1`, because it otherwise uninstalls formulas. Only `packages` does that.
+- Mole gets no terminal input, so it cannot ask for a password. The claim above that bake never uses sudo through Mole was wrong: Mole uses a sudo session that is already active, and skips the system caches without one. It also empties the Trash unless its whitelist (`~/.config/mole/whitelist`) names `~/.Trash`, and has no option for one run that leaves it, so the step says so and stays in its own tier. Bake does not write Mole's whitelist: a whitelist file replaces Mole's defaults, and it is the owner's.
+- What Tidy cannot read fails the step before it removes anything, a private repo that is not checked out and an unknown machine ID included. Read as empty, it would turn declared things into Strays. A Rust pin file that cannot be read counts too.
+- The GitHub SSH keys are the exception: Tidy only names them, so in a plain run a listing `gh` refuses is a warning, and expired signing keys are still deleted. With `--check` it fails the step.
+- A Rust toolchain rustup marks active or default is not a Stray, whether a repo pins it or not.
+- `--check` covers the cache tiers too: it shows each tool's preview, or the command when there is none, and fails only on a Stray.
+
+Everything else above stands.
