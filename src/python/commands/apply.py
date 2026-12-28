@@ -40,8 +40,7 @@ class ApplyMixin(MacosSettingsMixin, GlobalSkillsMixin, FnoxSpace):
         self._assert_dotfiles_readiness()
 
     def _render_claude_settings(self, force: bool) -> None:
-        if self.ctx.dry_run:
-            return
+        live = Path.home() / ".claude" / "settings.json"
         for key in claude_settings.KEYS:
             source = (
                 repo.ROOT
@@ -51,14 +50,14 @@ class ApplyMixin(MacosSettingsMixin, GlobalSkillsMixin, FnoxSpace):
                 / ".claude"
                 / f"settings.{key}.json"
             )
+            out = claude_settings.rendered(key)
             try:
-                claude_settings.render(
-                    key,
-                    source,
-                    Path.home() / ".claude" / "settings.json",
-                    claude_settings.rendered(key),
-                    force=force,
-                )
+                if self.ctx.dry_run:
+                    console.info(
+                        claude_settings.preview(key, source, live, out, force=force)
+                    )
+                else:
+                    claude_settings.render(key, source, live, out, force=force)
             except ValueError as e:
                 console.error(f"{e}; fix or remove it, then rerun `bake apply`")
                 raise SystemExit(1) from e

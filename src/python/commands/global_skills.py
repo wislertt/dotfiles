@@ -161,6 +161,10 @@ class GlobalSkillsMixin(MachineMixin):
 
     def _link_global_skills(self) -> None:
         if self.ctx.dry_run:
+            console.warning(
+                "Not covered by this dry run: skill links. The Assert below names each "
+                "missing link, but not the links Apply would remove"
+            )
             return
         home, lib_home = Path.home(), skills.library_home()
         own = sorted(self._get_own_skills(), key=lambda s: s.name)
