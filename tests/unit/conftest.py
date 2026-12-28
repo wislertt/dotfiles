@@ -1,4 +1,5 @@
 import re
+import subprocess
 from collections.abc import Callable, Generator, Iterator
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from pathlib import Path
@@ -29,15 +30,16 @@ class FakeCtx:
         )  # canned output, keyed by the command joined with spaces
         self.stderr: dict[str, str] = {}  # canned stderr, keyed the same way
         self.failing: set[str] = set()  # commands (joined with spaces) that exit 1
+        self.not_starting: set[str] = set()
+        self.hanging: set[str] = set()
         self.dry_run = False
         self.platform: PlatformType = "macos"
         self.obj = SimpleNamespace(is_standalone_bakefile=False)
         self.commands: list[list[str]] = []
         self.envs: list[dict[str, str]] = []
         self.cwds: list[str | None] = []
-        self.dry_commands: list[
-            list[str]
-        ] = []  # those of `commands` a dry run only prints
+        self.stdins: list[int | None] = []
+        self.dry_commands: list[list[str]] = []
 
     @contextmanager
     def override_dry_run(self, dry_run: bool) -> Generator[None]:
@@ -52,11 +54,17 @@ class FakeCtx:
         self.envs.append(kwargs.get("env") or {})
         cwd = kwargs.get("cwd")
         self.cwds.append(None if cwd is None else str(cwd))
+        self.stdins.append(kwargs.get("stdin"))
         dry_run = kwargs.get("dry_run")
         if self.dry_run if dry_run is None else dry_run:
             self.dry_commands.append(self.commands[-1])
             return SimpleNamespace(returncode=0, stdout="", stderr="")
         key = " ".join(self.commands[-1])
+        if key in self.not_starting:
+            raise FileNotFoundError(2, "No such file or directory", key)
+        if key in self.hanging:
+            assert kwargs.get("timeout"), f"{key} would hang the run"
+            raise subprocess.TimeoutExpired(key, kwargs["timeout"])
         returncode = 1 if key in self.failing else self.returncode
         if kwargs.get("check", True) and returncode:
             raise typer.Exit(returncode)  # like bake, raising on failure by default

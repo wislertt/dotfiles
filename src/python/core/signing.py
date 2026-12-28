@@ -206,12 +206,14 @@ class SigningKey:
         self.gpg_env = {"GNUPGHOME": str(gnupghome)} if gnupghome else None
 
     @classmethod
-    def for_this_machine(cls, ctx: Context, name: str | None = None) -> SigningKey:
+    def for_this_machine(
+        cls, ctx: Context, name: str | None = None, may_ask: bool = True
+    ) -> SigningKey:
         return cls(
             ctx,
             tag=read_machine_tag(ctx),
             name=name,
-            interactive=sys.stdin.isatty(),
+            interactive=may_ask and sys.stdin.isatty(),
         )
 
     def sync(self, create: bool) -> LocalKey | None:

@@ -1,12 +1,10 @@
 """What the Tidy step `by-hand` counts: things only the owner can judge, so bake removes none of them."""
 
+import json
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
-# the main worktree's folder, whichever worktree a chat works in
-SCRATCH = "~/vault/repos/wislertt/agent-home/.scratch"
-
-BRANCH_FORMAT = "%(HEAD)%09%(committerdate:unix)%09%(refname:short)"
+BRANCH_FORMAT = "%(committerdate:unix)%09%(refname:short)"
 
 DAY = 24 * 60 * 60
 
@@ -38,10 +36,10 @@ def linked_worktrees(listing: str) -> list[Path]:
     ][1:]
 
 
-def other_branches(listing: str) -> list[tuple[float, str]]:
-    """Last commit time and name of each branch in a `BRANCH_FORMAT` listing, without the checked-out one."""
+def branches(listing: str) -> list[tuple[float, str]]:
+    """Last commit time and name of each branch in a `BRANCH_FORMAT` listing."""
     rows = [line.split("\t") for line in listing.splitlines()]
-    return [(float(time), name) for head, time, name in rows if head != "*"]
+    return [(float(time), name) for time, name in rows]
 
 
 def modified(path: Path) -> float | None:
@@ -67,14 +65,23 @@ def count_and_oldest(
     return f"{line}, oldest {name} ({age(time, now)})"
 
 
-def scratch_folders(scratch: Path, now: float) -> list[str]:
+def scratch_folders(scratch: str, now: float) -> list[str]:
     """How many folders the scratch folder holds, then each with the days since it last changed."""
-    folders = (
-        sorted(f for f in scratch.iterdir() if f.is_dir()) if scratch.is_dir() else []
-    )
+    folders = sorted(f for f in Path(scratch).expanduser().iterdir() if f.is_dir())
     return [
-        f"Folders in {SCRATCH}: {len(folders)}",
+        f"Folders in {scratch}: {len(folders)}",
         *(f"  {f.name} ({age(f.stat().st_mtime, now)})" for f in folders),
+    ]
+
+
+def unused_in_docker(listing: str) -> list[str]:
+    """How many images and volumes no container uses, from `docker system df` as one JSON object a line."""
+    rows = {row["Type"]: row for row in map(json.loads, listing.splitlines())}
+    return [
+        f"Docker {label} no container uses: {int(row['TotalCount']) - int(row['Active'])}"
+        f" ({row['Reclaimable']} reclaimable)"
+        for label, kind in (("images", "Images"), ("volumes", "Local Volumes"))
+        if (row := rows.get(kind))
     ]
 
 

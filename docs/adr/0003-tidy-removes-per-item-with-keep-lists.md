@@ -33,10 +33,14 @@ Apply, and so Setup, removes a skill link that Tidy would remove, when the skill
 
 `bake tidy` is a stepped command. This replaces the `--caches` paragraph above: `--caches` and `--volumes` are gone. The tier `strays` is the plain run, `caches` (`-s`) clears what rebuilds itself, and `heavy` (`-a`) adds Mole. A plain run stays safe at any time, and what slows other work is chosen on purpose.
 
-- Tidy removes no Docker image or volume any more, only the build cache: an image may be in use soon and a volume can hold a local database. The step `by-hand` counts both.
+- Tidy removes no Docker image or volume any more, only the build cache: an image may be in use soon and a volume can hold a local database. The step `by-hand` counts the ones no container uses. The build cache goes whole (`docker builder prune --all`): without `--all`, Docker keeps its helper and frontend images, which are build cache too.
 - The uv cache is pruned (`uv cache prune`), not emptied, because running environments link into it.
 - Each cache is cleared by the tool that owns it. One with no such command (npx's folder, the cargo registry) is left alone.
 - `by-hand` also counts git worktrees and branches, scratch folders and Rust `target` folders. Removing them takes judgement, so bake only prints them.
+- Homebrew's cleanup runs with `HOMEBREW_NO_AUTOREMOVE=1`, because it otherwise uninstalls formulas. Only `packages` does that.
+- Mole gets no terminal input, so it cannot ask for a password. The claim above that bake never uses sudo through Mole was wrong: Mole uses a sudo session that is already active, and skips the system caches without one. It also empties the Trash, and has no option for one run that leaves it, so the step says so and stays in its own tier. Bake does not write Mole's whitelist: a whitelist file replaces Mole's defaults, and it is the owner's.
+- What Tidy cannot read fails the step before it removes anything, a private repo that is not checked out and an unknown machine ID included. Read as empty, it would turn declared things into Strays.
+- A Rust toolchain rustup marks active or default is not a Stray, whether a repo pins it or not.
 - `--check` covers the cache tiers too: it shows each tool's preview, or the command when there is none, and fails only on a Stray.
 
 Everything else above stands.

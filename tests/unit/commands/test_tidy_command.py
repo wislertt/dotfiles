@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import subprocess
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -31,7 +32,8 @@ class Machine:
         self.ctx = ctx
         self.monkeypatch = monkeypatch
         self.managers: set[str] = set()
-        self.outcomes: dict[str, object] = {}  # what each step of the last run returned
+        self.shims: set[str] = set()
+        self.outcomes: dict[str, object] = {}
         self.path: list[Path] = []
         self.applications = home / "Applications-root"
         self.applications.mkdir()
@@ -39,11 +41,7 @@ class Machine:
         monkeypatch.setattr(tidy, "IS_MACOS", False)
         self.system_go = home / "usr-local-go"
         monkeypatch.setattr(tidy_core, "SYSTEM_LEFTOVERS", (self.system_go,))
-        monkeypatch.setattr(
-            tidy.shutil,
-            "which",
-            lambda name: f"/fake/{name}" if name in self.managers else None,
-        )
+        monkeypatch.setattr(tidy.shutil, "which", self.which)
         monkeypatch.setattr(tidy, "SYSTEM_BIN_DIRS", (str(home / "usr-bin"),))
         monkeypatch.delenv("XDG_STATE_HOME", raising=False)
         self.declare_skills()
@@ -52,6 +50,17 @@ class Machine:
             bakefile.MyBakebook, "_get_user_level_skills", lambda _: None
         )
         self.set_path()
+
+    def which(self, name: str) -> str | None:
+        if name in self.shims:
+            return f"/fake/mise/shims/{name}"
+        return f"/fake/{name}" if name in self.managers else None
+
+    def inactive_shim(self, name: str) -> None:
+        """A mise shim on PATH of a tool no mise config names, so running it fails."""
+        self.managers.add("mise")
+        self.shims.add(name)
+        self.ctx.failing.add(f"mise which {name}")
 
     def declare_skills(self, *names: str) -> None:
         declared = {Skill(f"owner/skills/skills/{name}#^1.0.0") for name in names}
@@ -177,12 +186,12 @@ def run(bakebook: bakefile.MyBakebook, machine: Machine) -> Run:
                     continue
                 try:
                     machine.outcomes[name] = steps[name].run()
-                except (SystemExit, typer.Exit) as failed:
+                except (SystemExit, typer.Exit, tidy_core.Unread) as failed:
                     machine.outcomes[name] = failed
                     code = 1
         # status lines carry their level, as the console's icon would show it
         marks = {
-            "echo": "",
+            "text": "",
             "success": "ok: ",
             "info": "info: ",
             "warning": "warn: ",
@@ -343,14 +352,139 @@ def test_a_failed_removal_is_reported_the_rest_still_go_and_tidy_fails(
     assert ["pnpm", "remove", "-g", "tsx"] in managers.ran()
 
 
-def test_a_manager_that_fails_or_is_missing_reports_nothing(
+def test_a_manager_with_nothing_installed_or_missing_reports_nothing(
     machine: Machine, run: Run
 ) -> None:
-    machine.output("pnpm ls -g --json", "")
-    machine.ctx.failing.add("pnpm ls -g --json")
     machine.output("uv tool list", "No tools installed\n")
     lines, code = run(check=True)
     assert (lines, code) == ([], 0)
+
+
+LISTINGS = {
+    "uv tool list": "uv tools",
+    "cargo install --list": "cargo crates",
+    "npm ls -g --depth=0 --json": "npm globals",
+    "pnpm ls -g --json": "pnpm globals",
+}
+
+
+@pytest.mark.parametrize("trouble", ["failing", "not_starting", "hanging"])
+@pytest.mark.parametrize("listing", LISTINGS)
+def test_a_listing_that_cannot_be_read_fails_the_step_and_removes_nothing(
+    managers: Machine, run: Run, listing: str, trouble: str
+) -> None:
+    getattr(managers.ctx, trouble).add(listing)
+    lines, code = run("packages")
+    assert code == 1
+    assert next(line for line in lines if line.startswith("error: ")).startswith(
+        f"error: {LISTINGS[listing]}: could not be read (`{listing}`"
+    )
+    assert not [c for c in managers.ran() if "uninstall" in c or "remove" in c]
+
+
+def test_the_check_still_lists_the_rest_when_one_listing_cannot_be_read(
+    managers: Machine, run: Run
+) -> None:
+    managers.ctx.not_starting.add("uv tool list")
+    lines, code = run("packages", check=True)
+    assert _listed(lines) == ["cargo:typos-cli", "npm:typescript", "pnpm:tsx"]
+    assert "error: uv tools: could not be read" in "\n".join(lines)
+    assert code == 1
+
+
+def test_a_homebrew_cleanup_that_fails_without_a_listing_fails_the_step(
+    brew: Machine, managers: Machine, run: Run
+) -> None:
+    cmd = f"brew bundle cleanup --file {brew.root / 'src/lib/Brewfile'}"
+    brew.output(cmd, "Error: No such file\n")
+    lines, code = run("packages")
+    assert "error: Homebrew: could not be read" in "\n".join(lines)
+    assert code == 1
+    assert not [c for c in managers.ran() if "uninstall" in c]
+
+
+def test_a_homebrew_leaves_listing_that_fails_fails_the_step(
+    brew: Machine, run: Run
+) -> None:
+    brew.ctx.failing.add("brew leaves")
+    _, code = run("packages")
+    assert code == 1
+    assert not [c for c in brew.ran() if "uninstall" in c]
+
+
+def test_an_uninstall_that_cannot_start_does_not_stop_the_others(
+    managers: Machine, run: Run
+) -> None:
+    managers.ctx.not_starting.add("cargo uninstall typos-cli")
+    lines, code = run("packages")
+    assert "warn: Could not remove cargo:typos-cli" in lines
+    assert ["pnpm", "remove", "-g", "tsx"] in managers.ran()
+    assert code == 1
+
+
+def test_an_inactive_shim_is_run_through_mise_or_counts_as_not_installed(
+    managers: Machine, run: Run
+) -> None:
+    for tool in ("uv", "pnpm"):
+        managers.inactive_shim(tool)
+    managers.output("mise ls --installed --json uv", '[{"version": "0.14.0"}]')
+    managers.output("mise x uv@0.14.0 -- uv tool list", "ruff v0.6.0\n- ruff\n")
+    lines, code = run("packages")
+    assert code == 0
+    assert "info: pnpm globals: skipped, pnpm is not installed" in lines
+    assert [
+        "mise",
+        "x",
+        "uv@0.14.0",
+        "--",
+        "uv",
+        "tool",
+        "uninstall",
+        "ruff",
+    ] in managers.ran()
+    assert ["pnpm", "ls", "-g", "--json"] not in managers.ran()
+
+
+STRAY_STEPS_WITHOUT_TOOLS = ("packages", "leftovers", "skills")
+
+
+def _declare_private(machine: Machine) -> None:
+    (machine.root / ".gitmodules").write_text(
+        '[submodule "private"]\n\tpath = private\n\turl = https://example.com/x.git\n'
+    )
+
+
+@pytest.mark.parametrize("check", [False, True])
+@pytest.mark.parametrize("step", STRAY_STEPS_WITHOUT_TOOLS)
+def test_a_private_submodule_that_is_not_checked_out_fails_the_step(
+    brew: Machine, run: Run, step: str, check: bool
+) -> None:
+    (brew.home / ".pyenv").mkdir()
+    brew.claude_link("gone")
+    _declare_private(brew)
+    lines, code = run(step, check=check)
+    assert code == 1
+    assert "private/ is not checked out" in lines[0]
+    assert not [c for c in brew.ran() if "uninstall" in c or c[0] == "rm"]
+
+
+def test_a_checked_out_private_submodule_is_fine(brew: Machine, run: Run) -> None:
+    _declare_private(brew)
+    (brew.root / "private").mkdir()
+    (brew.root / "private/.git").write_text("gitdir: x\n")
+    _, code = run("packages")
+    assert code == 0
+
+
+def test_an_unknown_machine_id_fails_the_step_when_machines_are_listed(
+    brew: Machine, run: Run
+) -> None:
+    brew.is_listed_as("work")
+    brew.output("ioreg -rd1 -c IOPlatformExpertDevice", "")
+    lines, code = run("packages")
+    assert code == 1
+    assert "machine ID" in lines[0]
+    assert not [c for c in brew.ran() if "uninstall" in c]
 
 
 def test_a_dead_link_in_a_path_directory_is_removed(machine: Machine, run: Run) -> None:
@@ -363,6 +497,57 @@ def test_a_dead_link_in_a_path_directory_is_removed(machine: Machine, run: Run) 
     assert _listed(lines) == ["dead-link:~/.local/bin/specify"]
     run()
     assert machine.ran()[-1] == ["rm", str(bin_dir / "specify")]
+
+
+@pytest.mark.parametrize("target", ["/Volumes/Gone/tool", "/mnt/gone/tool", "loop"])
+def test_a_link_not_proven_dead_is_left_alone(
+    machine: Machine, run: Run, target: str
+) -> None:
+    bin_dir = machine.home / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "loop").symlink_to(target)
+    machine.set_path(bin_dir)
+    assert run("leftovers", check=True) == ([], 0)
+
+
+def test_a_link_whose_target_cannot_be_reached_is_left_alone(
+    machine: Machine, run: Run
+) -> None:
+    locked = machine.home / "locked"
+    _exe(locked, "tool")
+    bin_dir = machine.home / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "tool").symlink_to(locked / "tool")
+    machine.set_path(bin_dir)
+    locked.chmod(0o000)
+    try:
+        assert run("leftovers", check=True) == ([], 0)
+    finally:
+        locked.chmod(0o755)
+
+
+@pytest.mark.parametrize("folder", ["project/bin", "chat/.venv/bin"])
+def test_a_dead_link_inside_a_project_is_left_alone(
+    machine: Machine, run: Run, folder: str
+) -> None:
+    (machine.home / "project/.git").mkdir(parents=True)
+    bin_dir = machine.home / folder
+    bin_dir.mkdir(parents=True)
+    (bin_dir / "tool").symlink_to(machine.home / "gone")
+    machine.set_path(bin_dir)
+    assert run("leftovers", check=True) == ([], 0)
+
+
+def test_a_dead_link_in_homebrews_own_checkout_is_removed(
+    machine: Machine, run: Run
+) -> None:
+    prefix = machine.home / "homebrew"
+    (prefix / ".git").mkdir(parents=True)
+    bin_dir = _exe(prefix / "bin", "brew")
+    (bin_dir / "old").symlink_to(machine.home / "gone")
+    machine.set_path(bin_dir)
+    lines, _ = run("leftovers", check=True)
+    assert _listed(lines) == ["dead-link:~/homebrew/bin/old"]
 
 
 def test_a_dead_link_in_a_directory_needing_an_administrator_is_only_named(
@@ -445,6 +630,24 @@ def test_an_app_no_cask_installed_is_only_named(mac: Machine, run: Run) -> None:
         "app:Notion": f"rm -rf {mac.applications / 'Notion.app'}"
     }
     assert not [c for c in mac.ran() if c[0] == "rm"]
+
+
+def test_a_cask_listing_that_fails_fails_the_step_and_names_no_app(
+    mac: Machine, run: Run
+) -> None:
+    mac.ctx.failing.add("brew info --cask --installed --json=v2")
+    lines, code = run("apps", check=True)
+    assert (_listed(lines), code) == ([], 1)
+    assert lines[0].startswith("error: Apps: could not be read")
+
+
+def test_a_receipt_pattern_that_matches_nothing_is_no_failure(
+    mac: Machine, run: Run
+) -> None:
+    _pkg_cask(mac, {"pkgutil": "com.vendor"})
+    mac.ctx.failing.add("pkgutil --pkgs=com.vendor")
+    lines, _ = run("apps", check=True)
+    assert "app:Notion" in _listed(lines)
 
 
 def _pkg_cask(mac: Machine, uninstall: dict[str, object]) -> None:
@@ -745,7 +948,7 @@ def test_tidy_says_what_it_checked_removed_and_left(
         "ok: Skills: clean",
     ]
     assert managers.outcomes["leftovers"] == Warn(
-        "1 need you", hint="run `bake tidy --check -n --include leftovers`"
+        "1 need you", hint="run `bake tidy --check --no-tiers --include leftovers`"
     )
 
 
@@ -855,17 +1058,32 @@ def test_a_dry_run_says_removed_of_nothing(managers: Machine, run: Run) -> None:
     assert code == 0
 
 
-def test_a_dry_run_never_asks_for_a_missing_gh_scope(
-    machine: Machine, run: Run
+@pytest.mark.parametrize(
+    ("check", "dry_run", "asks"),
+    [(True, False, 0), (False, True, 0), (False, False, 1)],
+)
+def test_only_a_real_run_asks_for_a_missing_gh_scope(
+    machine: Machine, run: Run, check: bool, dry_run: bool, asks: int
 ) -> None:
     listing = "gh api --paginate --slurp user/gpg_keys"
     machine.output(listing, "")
     machine.ctx.failing.add(listing)
-    machine.ctx.dry_run = True
+    machine.ctx.dry_run = dry_run
     machine.monkeypatch.setattr("sys.stdin.isatty", lambda: True)
     with patch("src.python.core.signing.subprocess.run") as refresh:
-        run("github-keys", check=True)
-    refresh.assert_not_called()
+        lines, code = run("github-keys", check=check)
+    assert refresh.call_count == asks
+    assert "error: GitHub signing keys: could not be read" in "\n".join(lines)
+    assert code == 1
+
+
+def test_a_printed_command_keeps_the_brackets_of_a_path(
+    mac: Machine, live: Callable[..., int], capsys: pytest.CaptureFixture[str]
+) -> None:
+    app = mac.applications / "Foo [beta].app"
+    app.mkdir()
+    live(check=True, no_tiers=True, include=["apps"])
+    assert f"rm -rf '{app}'" in capsys.readouterr().out
 
 
 def test_a_bad_keep_list_fails_the_step_with_its_reason_and_removes_nothing(
@@ -916,12 +1134,11 @@ PREVIEWS = {
     "languages": ["mise x go@1.27.1 -- go clean -n -cache -modcache"],
     "mole": ["mo clean --dry-run"],
 }
-# the commands of a step whose tool has no preview
 ONLY_NAMED = {
     **{step: cleans for step, cleans in CLEANS.items() if step not in PREVIEWS},
     "languages": POETRY_AND_PIP,
 }
-READS = ("docker info", "poetry cache list", "mise ls")
+READS = ("docker info", "poetry cache list", "mise ls", "mise which")
 
 
 def _acted(machine: Machine) -> list[str]:
@@ -954,6 +1171,79 @@ def test_a_cache_step_without_its_tool_is_a_skip(
     _, code = run(step)
     assert isinstance(machine.outcomes[step], Skip)
     assert (machine.ran(), code) == ([], 0)
+
+
+@pytest.mark.parametrize("check", [False, True])
+def test_homebrews_cleanup_never_uninstalls_a_formula(
+    cached: Machine, run: Run, check: bool
+) -> None:
+    run("homebrew", check=check)
+    assert cached.ctx.envs[-1] == {"HOMEBREW_NO_AUTOREMOVE": "1"}
+
+
+@pytest.mark.parametrize("check", [False, True])
+def test_mole_gets_no_terminal_to_ask_in(
+    cached: Machine, run: Run, check: bool
+) -> None:
+    run("mole", check=check)
+    assert cached.ctx.stdins[-1] == subprocess.DEVNULL
+
+
+def test_moles_help_says_it_empties_the_trash(bakebook: bakefile.MyBakebook) -> None:
+    assert "empties the Trash" in (bakebook.tidy(plan=True)["mole"].help or "")
+
+
+def test_inactive_shims_of_pip_and_uv_are_run_through_mise(
+    cached: Machine, run: Run
+) -> None:
+    for tool, package, version in (("pip", "python", "3.15.3"), ("uv", "uv", "0.14.0")):
+        cached.inactive_shim(tool)
+        cached.output(
+            f"mise ls --installed --json {package}",
+            json.dumps([{"version": version}]),
+        )
+    _, code = run("uv", "languages")
+    assert code == 0
+    assert "mise x uv@0.14.0 -- uv cache prune" in _acted(cached)
+    assert "mise x python@3.15.3 -- pip cache purge" in _acted(cached)
+
+
+def test_an_active_shim_is_run_as_it_is(cached: Machine, run: Run) -> None:
+    cached.shims.add("npm")
+    run("npm")
+    assert _acted(cached) == CLEANS["npm"]
+
+
+def test_an_inactive_shim_bake_cannot_place_is_a_skip(
+    cached: Machine, run: Run
+) -> None:
+    cached.inactive_shim("npm")
+    run("npm")
+    assert cached.outcomes["npm"] == Skip("npm is not installed")
+
+
+def test_docker_that_does_not_answer_fails_the_step(cached: Machine, run: Run) -> None:
+    cached.ctx.hanging.add("docker info")
+    _, code = run("docker-build")
+    assert (_acted(cached), code) == ([], 1)
+
+
+@pytest.mark.parametrize("trouble", ["failing", "not_starting", "hanging"])
+def test_a_poetry_listing_that_cannot_be_read_fails_after_the_other_languages(
+    cached: Machine, run: Run, trouble: str
+) -> None:
+    getattr(cached.ctx, trouble).add("poetry cache list")
+    lines, code = run("languages")
+    assert (_acted(cached), code) == (CLEANS["languages"][2:], 1)
+    assert lines[0].startswith("error: Poetry: could not be read (`poetry cache list`")
+
+
+def test_a_language_tool_that_cannot_start_does_not_stop_the_others(
+    cached: Machine, run: Run
+) -> None:
+    cached.ctx.not_starting.add("pip cache purge")
+    _, code = run("languages")
+    assert (_acted(cached), code) == (CLEANS["languages"], 1)
 
 
 def test_docker_not_running_is_a_skip(cached: Machine, run: Run) -> None:
@@ -997,7 +1287,8 @@ def test_trivy_outside_mise_is_run_as_it_is(cached: Machine, run: Run) -> None:
 
 
 DAY = 86400
-BRANCH_FORMAT = "%(HEAD)%09%(committerdate:unix)%09%(refname:short)"
+BRANCH_FORMAT = "%(committerdate:unix)%09%(refname:short)"
+DOCKER_DF = "docker system df --format {{json .}}"
 
 
 def _aged(path: Path, days: int) -> None:
@@ -1024,13 +1315,20 @@ def work(machine: Machine) -> Machine:
     now = int(time.time())
     machine.output(
         f"git -C {app} for-each-ref --format={BRANCH_FORMAT} refs/heads",
-        f"*\t{now - 900 * DAY}\tmain\n \t{now - 50 * DAY - 60}\tfix\n \t{now}\tnew\n",
+        f"{now - 90 * DAY - 60}\tmain\n{now - 50 * DAY - 60}\tfix\n{now}\tnew\n",
     )
     return machine
 
 
+def _scratch_setting(machine: Machine, folder: str) -> None:
+    path = machine.root / "private/src/lib/tidy.toml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f'scratch = "{folder}"\n')
+
+
 def test_by_hand_prints_the_facts_and_passes(work: Machine, run: Run) -> None:
-    scratch = work.home / "vault/repos/wislertt/agent-home/.scratch"
+    _scratch_setting(work, "~/scratch")
+    scratch = work.home / "scratch"
     (scratch / "cleaning").mkdir(parents=True)
     _aged(scratch / "cleaning", 12)
     (scratch / "a-file").write_text("")
@@ -1039,10 +1337,10 @@ def test_by_hand_prints_the_facts_and_passes(work: Machine, run: Run) -> None:
     assert (work.outcomes["by-hand"], code) == (None, 0)
     assert lines == [
         "Git worktrees: 2, oldest ~/trees/old (40 days)",
-        "Local branches, without each repo's checked-out one: 2, oldest fix in ~/repos/me/app (50 days)",
+        "Local branches: 3, oldest main in ~/repos/me/app (90 days)",
         "Rust target folders: 1",
         "  ~/repos/me/app/target",
-        "Folders in ~/vault/repos/wislertt/agent-home/.scratch: 1",
+        "Folders in ~/scratch: 1",
         "  cleaning (12 days)",
         "Cargo registry: ~/.cargo/registry",
     ]
@@ -1071,25 +1369,58 @@ def test_by_hand_counts_the_worktrees_of_a_submodule(work: Machine, run: Run) ->
     assert lines[0] == "Git worktrees: 3, oldest ~/trees/old (40 days)"
 
 
-def test_by_hand_counts_docker_images_and_unused_volumes(
+def test_by_hand_counts_the_docker_images_and_volumes_no_container_uses(
     machine: Machine, run: Run
 ) -> None:
-    machine.output("docker image ls --quiet", "a\nb\n")
-    machine.output("docker ps --all --quiet", "c\n")
-    machine.output("docker volume ls --quiet --filter dangling=true", "v\nw\n")
+    machine.output(
+        DOCKER_DF,
+        '{"Active":"4","Reclaimable":"2.8GB (32%)","TotalCount":"11","Type":"Images"}\n'
+        '{"Active":"1","Reclaimable":"0B","TotalCount":"1","Type":"Containers"}\n'
+        '{"Active":"1","Reclaimable":"5MB (9%)","TotalCount":"3","Type":"Local Volumes"}\n',
+    )
     lines, _ = run("by-hand")
-    assert "Docker images: 2 (containers: 1)" in lines
-    assert "Docker volumes no container uses: 2" in lines
+    assert "Docker images no container uses: 7 (2.8GB (32%) reclaimable)" in lines
+    assert "Docker volumes no container uses: 2 (5MB (9%) reclaimable)" in lines
+
+
+def test_by_hand_says_docker_is_not_running(machine: Machine, run: Run) -> None:
+    machine.output("docker info", "")
+    machine.ctx.failing.add("docker info")
+    lines, _ = run("by-hand")
+    assert "Docker: not running" in lines
+
+
+@pytest.mark.parametrize("trouble", ["failing", "not_starting", "hanging"])
+def test_by_hand_names_a_repo_it_cannot_read_and_counts_the_others(
+    work: Machine, run: Run, trouble: str
+) -> None:
+    notes = work.home / "repos/me/notes"
+    getattr(work.ctx, trouble).add(f"git -C {notes} worktree list --porcelain")
+    lines, code = run("by-hand")
+    assert lines[0].startswith("Git worktrees: 2,")
+    assert [line for line in lines if "~/repos/me/notes: could not be read" in line]
+    assert code == 0
+
+
+def test_by_hand_does_not_read_a_missing_folder_as_empty(
+    work: Machine, run: Run
+) -> None:
+    _scratch_setting(work, "~/gone")
+    (work.root / "src/lib/tidy.toml").write_text('repos = ["~/no-repos"]\n')
+    lines, code = run("by-hand")
+    assert lines[0].startswith("Git: could not be read")
+    assert lines[1].startswith("Scratch folder: could not be read")
+    assert code == 0
 
 
 def test_by_hand_never_fails(work: Machine, run: Run) -> None:
     (work.root / "src/lib/tidy.toml").write_text("repos = 3\n")
-    work.output("docker image ls --quiet", "")
-    work.ctx.failing.add("docker image ls --quiet")
+    work.managers.add("docker")
+    work.ctx.hanging.add(DOCKER_DF)
     lines, code = run("by-hand")
     assert (work.outcomes["by-hand"], code) == (None, 0)
     assert lines[0].startswith("Git: could not be read")
-    assert "Docker: not running" in lines
+    assert lines[1].startswith("Docker: could not be read")
 
 
 def test_by_hand_on_a_machine_without_any_of_it(machine: Machine, run: Run) -> None:
@@ -1097,8 +1428,7 @@ def test_by_hand_on_a_machine_without_any_of_it(machine: Machine, run: Run) -> N
     assert (lines, code) == (
         [
             "Git worktrees: 0",
-            "Local branches, without each repo's checked-out one: 0",
-            "Folders in ~/vault/repos/wislertt/agent-home/.scratch: 0",
+            "Local branches: 0",
         ],
         0,
     )
@@ -1147,6 +1477,25 @@ def test_a_toolchain_a_repo_pins_is_kept(rust: Machine, run: Run) -> None:
     )
     lines, _ = run(check=True)
     assert _listed(lines) == [f"rust-toolchain:1.99.1-{HOST}"]
+
+
+@pytest.mark.parametrize("mark", ["active, default", "active", "default"])
+def test_an_unpinned_toolchain_in_use_stays(
+    machine: Machine, run: Run, mark: str
+) -> None:
+    machine.output("rustup toolchain list", f"1.99.1-{HOST} ({mark})\n1.100.0-{HOST}\n")
+    lines, _ = run("packages", check=True)
+    assert _listed(lines) == [f"rust-toolchain:1.100.0-{HOST}"]
+
+
+def test_a_missing_repos_root_fails_the_step_and_removes_no_toolchain(
+    rust: Machine, managers: Machine, run: Run
+) -> None:
+    (rust.root / "src/lib/tidy.toml").write_text('repos = ["~/gone"]\n')
+    lines, code = run("packages")
+    assert "error: Rust toolchains: could not be read" in "\n".join(lines)
+    assert code == 1
+    assert not [c for c in managers.ran() if "uninstall" in c]
 
 
 def test_the_legacy_pin_file_counts_and_a_minor_pin_keeps_only_its_own_patches(
@@ -1247,11 +1596,12 @@ def test_ssh_keys_gh_cannot_list_are_reported_not_passed(
     lines, code = run(check=True)
     assert lines == [
         (
-            "warn: GitHub SSH keys: not checked, gh needs the read:public_key scope:"
-            " run `gh auth refresh -h github.com -s read:public_key`"
+            "error: GitHub SSH keys: could not be read"
+            " (gh needs the read:public_key scope:"
+            " run `gh auth refresh -h github.com -s read:public_key`)"
         )
     ]
-    assert code == 0
+    assert code == 1
 
 
 def test_a_broken_claude_skill_link_is_a_stray_tidy_removes(
