@@ -157,7 +157,6 @@ class SetupUpdateMixin(
                 ),
                 # bake runs it without a terminal
                 "mise-prune": tools(lambda: self.ctx.run(["mise", "prune", "--yes"])),
-                "uv-cache-prune": tools(lambda: self.ctx.run(["uv", "cache", "prune"])),
                 # after the tool upgrades, so the newest apm moves the pins
                 "global-skills": UpdateStep(self._update_global_skills, at="project"),
                 "signing-key": UpdateStep(
