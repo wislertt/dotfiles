@@ -24,39 +24,17 @@ class Stray:
         return f"{self.kind}:{self.name}"
 
 
-# where Tidy looks: a label, the Stray kinds found there and the tool it needs
-SOURCES: tuple[tuple[str, tuple[str, ...], str | None], ...] = (
-    ("Homebrew", ("brew", "cask"), "brew"),
-    ("uv tools", ("uv",), "uv"),
-    ("cargo crates", ("cargo",), "cargo"),
-    ("npm globals", ("npm",), "npm"),
-    ("pnpm globals", ("pnpm",), "pnpm"),
-    ("PATH", ("dead-link",), None),
-    ("Old tool-manager folders", ("leftover",), None),
-    ("~/.local/bin", ("local-bin",), None),
-    ("Apps", ("app",), None),
-    ("Rust toolchains", ("rust-toolchain",), "rustup"),
-    ("Copies of mise tools", ("duplicate",), "mise"),
-    ("GitHub signing keys", ("signing-key",), "gh"),
-    ("GitHub SSH keys", ("ssh-key",), "gh"),
-    ("Skills", ("skill-link", "skill", "apm"), None),
-)
-
-# most machines have no Rust, so its absence is not worth a line
-QUIET_WHEN_MISSING = frozenset({"rustup"})
+class Unread(RuntimeError):
+    """A listing that could not be read, which must never pass for an empty one."""
 
 
-def cache_cleaners(
-    volumes: bool, is_macos: bool
-) -> tuple[tuple[str, str, tuple[str, ...]], ...]:
-    """What `--caches` runs: a label, the tool it needs and the command."""
-    docker = ("docker", "system", "prune", "--all", "--force")
-    return (
-        ("Docker", "docker", (*docker, "--volumes") if volumes else docker),
-        ("uv", "uv", ("uv", "cache", "clean")),
-        # without a terminal Mole skips the system caches that need sudo
-        *((("Mole", "mo", ("mo", "clean")),) if is_macos else ()),
-    )
+def poetry_caches(listing: str) -> list[str]:
+    """Cache names from `poetry cache list`; its virtualenvs are not among them."""
+    return [
+        line.strip()
+        for line in listing.splitlines()
+        if line.strip() and not line.startswith("No caches")
+    ]
 
 
 # what to do about a Stray bake leaves to the owner, by kind
@@ -192,15 +170,43 @@ def _by_hand(*cmd: str | Path) -> str:
     return shlex.join(map(str, cmd))
 
 
-def filesystem_strays(
-    path_dirs: Sequence[Path], home: Path, system: Iterable[Path]
+# a volume that is not mounted now looks the same as a missing target
+MOUNT_ROOTS = (Path("/Volumes"), Path("/mnt"), Path("/media"), Path("/run/media"))
+
+
+def _is_dead(link: Path) -> bool:
+    try:
+        link.stat()
+    except FileNotFoundError:
+        target = link.resolve()
+        return not any(target.is_relative_to(root) for root in MOUNT_ROOTS)
+    except OSError:
+        # a target that cannot be reached may still be there
+        return False
+    return False
+
+
+def is_virtualenv_bin(folder: Path) -> bool:
+    return (folder.resolve().parent / "pyvenv.cfg").exists()
+
+
+def _in_project(folder: Path) -> bool:
+    """Whether a folder is part of a repo or a virtualenv. Homebrew's prefix is a git checkout too, but a tool, not work."""
+    folder = folder.resolve()
+    return is_virtualenv_bin(folder) or any(
+        (parent / ".git").exists() and not (parent / "bin/brew").exists()
+        for parent in (folder, *folder.parents)
+    )
+
+
+def dead_links(
+    path_dirs: Iterable[Path], home: Path, system: Iterable[Path]
 ) -> list[Stray]:
-    """Dead links on PATH, leftover tool-manager folders and unknown local bin files."""
-    dirs = list(dict.fromkeys(path_dirs))
-    strays: list[Stray] = []
+    """Links on PATH whose target is gone."""
     skip = set(system)
-    for d in dirs:
-        if not d.is_dir() or d in skip:
+    strays: list[Stray] = []
+    for d in dict.fromkeys(path_dirs):
+        if d in skip or not d.is_dir() or _in_project(d):
             continue
         writable = os.access(d, os.W_OK)
         strays += [
@@ -210,37 +216,44 @@ def filesystem_strays(
                 remove=(("rm", str(link)),) if writable else (),
                 manual=None if writable else _by_hand("sudo", "rm", link),
             )
-            for link in sorted(
-                p for p in d.iterdir() if p.is_symlink() and not p.exists()
-            )
-        ]
-    for folder in (home / name for name in HOME_LEFTOVERS):
-        if folder.exists():
-            strays.append(
-                Stray(
-                    "leftover",
-                    skills.shown(folder, home),
-                    # read-only caches (conda, module caches) otherwise stop the removal halfway
-                    remove=(
-                        ("chmod", "-R", "u+w", str(folder)),
-                        ("rm", "-rf", str(folder)),
-                    ),
-                )
-            )
-    strays += [
-        Stray("leftover", str(folder), manual=_by_hand("sudo", "rm", "-rf", folder))
-        for folder in SYSTEM_LEFTOVERS
-        if folder.exists()
-    ]
-    local_bin = home / ".local" / "bin"
-    if local_bin.is_dir():
-        # may hold credentials, so bake never reads or deletes it
-        strays += [
-            Stray("local-bin", p.name, manual=_by_hand("rm", p))
-            for p in sorted(local_bin.iterdir())
-            if p.is_file() and not p.is_symlink()
+            for link in sorted(p for p in d.iterdir() if p.is_symlink() and _is_dead(p))
         ]
     return strays
+
+
+def leftover_folders(home: Path) -> list[Stray]:
+    return [
+        *(
+            Stray(
+                "leftover",
+                skills.shown(folder, home),
+                # read-only caches (conda, module caches) otherwise stop the removal halfway
+                remove=(
+                    ("chmod", "-R", "u+w", str(folder)),
+                    ("rm", "-rf", str(folder)),
+                ),
+            )
+            for folder in (home / name for name in HOME_LEFTOVERS)
+            if folder.exists()
+        ),
+        *(
+            Stray("leftover", str(folder), manual=_by_hand("sudo", "rm", "-rf", folder))
+            for folder in SYSTEM_LEFTOVERS
+            if folder.exists()
+        ),
+    ]
+
+
+def local_bin_files(home: Path) -> list[Stray]:
+    """Regular files in `~/.local/bin`; one may hold credentials, so bake never reads or deletes it."""
+    local_bin = home / ".local" / "bin"
+    if not local_bin.is_dir():
+        return []
+    return [
+        Stray("local-bin", p.name, manual=_by_hand("rm", p))
+        for p in sorted(local_bin.iterdir())
+        if p.is_file() and not p.is_symlink()
+    ]
 
 
 @dataclass(frozen=True)
@@ -269,16 +282,48 @@ def _is_executable(path: Path) -> bool:
     return path.is_file() and os.access(path, os.X_OK)
 
 
+def mise_installs(listing: str) -> dict[str, list[Path]]:
+    """Each tool's version folders, old versions included, from `mise ls --installed --json`."""
+    try:
+        return {
+            tool: [Path(version["install_path"]) for version in versions]
+            for tool, versions in dict(json.loads(listing)).items()
+        }
+    except (ValueError, TypeError, KeyError) as exc:
+        raise Unread(
+            f"`mise ls --installed --json` gave no usable list: {exc!r}"
+        ) from exc
+
+
+def _is_inside(folder: Path, versions: Iterable[Path]) -> bool:
+    # PATH can name a version by a link such as `latest`
+    spellings = (folder, folder.resolve())
+    # a version can itself be a link `mise link` made to another manager's folder, so it stays unresolved
+    installs = [
+        install
+        for version in versions
+        for install in (version, version.parent.resolve() / version.name)
+    ]
+    return any(f.is_relative_to(install) for install in installs for f in spellings)
+
+
 def other_copies(
     tool_bins: Mapping[str, Sequence[Path]],
     path: Iterable[Path],
     ignore: Iterable[Path],
+    installs: Mapping[str, Sequence[Path]],
 ) -> list[Copy]:
-    """Executables on PATH that share a name with one a declared tool ships, outside its own folders."""
+    """Executables on PATH that share a name with one a declared tool ships, outside every version of it mise installed."""
     skip = set(ignore)
     dirs = list(dict.fromkeys(path))
     found: list[Copy] = []
     for tool, own in tool_bins.items():
+        versions = installs.get(tool, ())
+        elsewhere = [
+            d
+            for d in dirs
+            if d not in own and d not in skip and not _is_inside(d, versions)
+        ]
         names = sorted(
             {
                 p.name
@@ -291,8 +336,8 @@ def other_copies(
         for name in names:
             found += [
                 Copy(tool, name, d / name)
-                for d in dirs
-                if d not in own and d not in skip and _is_executable(d / name)
+                for d in elsewhere
+                if _is_executable(d / name)
             ]
     return found
 
@@ -401,30 +446,50 @@ PIN_FILES = ("rust-toolchain.toml", "rust-toolchain")
 
 
 def repos_roots(root: Path) -> list[Path]:
-    """The folders `src/lib/tidy.toml` names under `repos`, where Tidy looks for Rust pins."""
+    """The folders `src/lib/tidy.toml` names under `repos`, where Tidy looks for Rust pins and `by-hand` for git repos."""
     path = root / "src/lib/tidy.toml"
     if not path.is_file():
         return []
     repos = tomllib.loads(path.read_text()).get("repos", [])
     if not (isinstance(repos, list) and all(isinstance(r, str) for r in repos)):
         raise SystemExit(f"{path}: repos needs to be a list of folders")
-    return [Path(r).expanduser() for r in repos]
+    roots = [Path(r).expanduser() for r in repos]
+    for folder in roots:
+        if not folder.is_dir():
+            raise Unread(f"{path} names {folder}, which is not a folder")
+    return roots
+
+
+def scratch_setting(root: Path) -> str | None:
+    """The folder private's `src/lib/tidy.toml` names under `scratch`: where it is says whose machine this is."""
+    path = root / "private/src/lib/tidy.toml"
+    if not path.is_file():
+        return None
+    scratch = tomllib.loads(path.read_text()).get("scratch")
+    if not isinstance(scratch, str | None):
+        raise SystemExit(f"{path}: scratch needs to be a folder")
+    return scratch
 
 
 def _pinned_channel(path: Path) -> str | None:
+    """The channel a pin file names, if any. One that cannot be read may pin a toolchain, so it is never skipped."""
     try:
         text = path.read_text()
-    except OSError, UnicodeDecodeError:
-        return None
+    except (OSError, UnicodeDecodeError) as exc:
+        raise Unread(f"{path}: {exc}") from exc
     try:
-        table = tomllib.loads(text).get("toolchain")
-        channel = table.get("channel") if isinstance(table, dict) else None
-    except tomllib.TOMLDecodeError:
+        table = tomllib.loads(text).get("toolchain", {})
+    except tomllib.TOMLDecodeError as exc:
+        lines = text.split()
         # the legacy file may hold just the channel
-        channel = next(
-            (line.strip() for line in text.splitlines() if line.strip()), None
-        )
-    return channel if isinstance(channel, str) else None
+        if path.suffix or len(lines) != 1:
+            raise Unread(f"{path}: {exc}") from exc
+        return lines[0]
+    if isinstance(table, dict):
+        channel = table.get("channel")
+        if isinstance(channel, str | None):
+            return channel
+    raise Unread(f"{path}: its toolchain needs to be a table with a channel name")
 
 
 def rust_pins(roots: Iterable[Path]) -> set[str]:
@@ -456,14 +521,16 @@ def _is_pinned(channel: str, pins: Iterable[str]) -> bool:
 
 
 def rust_toolchain_strays(listing: str, pins: Iterable[str]) -> list[Stray]:
-    """Numbered and dated toolchains from `rustup toolchain list` that no repo pins; channels and custom toolchains are left alone."""
+    """Numbered and dated toolchains from `rustup toolchain list` that no repo pins; channels, custom toolchains and any marked active or default are left alone."""
     pins = list(pins)
+    rows = [line.partition(" ") for line in listing.splitlines() if line.strip()]
     return [
         Stray(
             "rust-toolchain", name, remove=(("rustup", "toolchain", "uninstall", name),)
         )
-        for name in (line.split()[0] for line in listing.splitlines() if line.strip())
-        if (channel := _channel(name))
+        for name, _, marks in rows
+        if not re.search("active|default", marks)
+        and (channel := _channel(name))
         and channel not in CHANNELS
         and not _is_pinned(channel, pins)
     ]
