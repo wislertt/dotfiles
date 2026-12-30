@@ -1,9 +1,29 @@
-from bakelib import SecurityGitHubActionsSpace
+from bakelib import SecurityGitHubActionsSpace, ZervFlowFactory
 from bakelib.managed_content import ManagedFile
+from bakelib.spaces.github_actions import (
+    ZERV_CD_VERSIONING,
+    ZERV_CI_VERSIONING,
+    ZERV_TEST,
+    ZervFlowJob,
+    ZervFlowJobs,
+    ZervFlowWorkflow,
+)
 
 SECURITY_WORKFLOW = ".github/workflows/security.yml"
 
+PRE_COMMIT = ZervFlowJob("pre-commit", "uses: $/.github/workflows/pre-commit.yml\n")
+FRESH_MACHINE = ZervFlowJob(
+    "test-e2e-fresh-machine",
+    """\
+uses: $/.github/workflows/test-e2e-fresh-machine.yml
+secrets:
+    BWS_ACCESS_TOKEN: ${{ secrets.BWS_ACCESS_TOKEN }} # resolved from the called job's development environment
+""",
+)
+CHECKS = [ZERV_TEST, PRE_COMMIT, FRESH_MACHINE]
+
 CONTRIBUTING_WORKFLOW = """\
+- A push while CD runs waits its turn: cancelling semantic-release halfway leaves a half-done release.
 - Each machine commits dotfiles work to its Working branch, `working-<machine tag>`, in both repos: `bake -g commit` from any directory, with `--push` to back it up.
 - A new worktree has an empty `private/`. Fill it before any `bake update` or `bake setup-dev` there: one that starts with it empty can drop the private Global skills. Run `git submodule update --init private`; when the pinned commit is not pushed, fetch it from the main checkout: `git -c protocol.file.allow=always -c submodule.private.url=<main checkout>/private submodule update --init private`, then point its `origin` back at GitHub, so a later push does not land in the main checkout: `git -C private remote set-url origin https://github.com/wislertt/dotfiles-private.git`.
 - Then, in the new worktree, run `uv sync --all-extras --all-groups --frozen`, and set `MISE_TRUSTED_CONFIG_PATHS=<worktree>:<worktree>/private` on `bake` and `git commit`, which trusts its mise configs without writing trust state.
@@ -12,11 +32,17 @@ CONTRIBUTING_WORKFLOW = """\
 - A change only CI can check (CI workflows, bootstrap, anything only Linux CI runs) lands through a PR instead, public first: Sync opens each PR as a draft, waits for CI, marks it ready and squash merges it, then bumps public's pointer and finishes as a local landing does. A failing check stops it with the PR open, and the next `/sync-dotfiles` resumes it. `/sync-dotfiles pr` or `local` overrides the choice. Why work lands locally by default: [docs/adr/0005-work-lands-locally-by-default.md](./docs/adr/0005-work-lands-locally-by-default.md)."""
 
 
-class ManagedContentMixin(SecurityGitHubActionsSpace):
+class ManagedContentMixin(ZervFlowFactory, SecurityGitHubActionsSpace):
+    # test.yml stays hand-written: bakelib's adds Codecov and SonarQube uploads this repo has no project for
+    zerv_flow = ZervFlowJobs(
+        ci=ZervFlowWorkflow(versioning=ZERV_CI_VERSIONING, checks=CHECKS),
+        cd=ZervFlowWorkflow(versioning=ZERV_CD_VERSIONING, checks=CHECKS),
+    )
+
     def _get_managed_files(self) -> dict[str, ManagedFile]:
         files = super()._get_managed_files()
         # TODO: add name: to trivy-scan in bakefile's security.yml template, then drop this detach
         return {**files, SECURITY_WORKFLOW: files[SECURITY_WORKFLOW].detach()}
 
     def _get_contributing_workflow(self) -> str | None:
-        return CONTRIBUTING_WORKFLOW
+        return f"{super()._get_contributing_workflow()}\n{CONTRIBUTING_WORKFLOW}"

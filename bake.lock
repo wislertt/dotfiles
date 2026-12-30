@@ -5,6 +5,24 @@ revision = 1
 template = "bakelib.spaces.misc:renovate.json5"
 hash = "sha256:9baab490172c973ae643dc17c6f8f3408a430209cded696e32b6781c61392b6f"
 
+[managed-content.".github/workflows/cd.yml"]
+template = "bakelib.spaces.github_actions:cd.yml"
+hash = "sha256:96288e487dcde4ec856dc12412475978dd9518a1f9075e20d754122c36618fc3"
+editable.pin_create_version_prefix_tags_wislertt_zerv = "f143098bff98a3ca8168cf74a478afb56011c945 # v1.0.9"
+editable.pin_semantic_release_wislertt_zerv = "f143098bff98a3ca8168cf74a478afb56011c945 # v1.0.9"
+editable.pin_zerv_versioning_wislertt_zerv = "f143098bff98a3ca8168cf74a478afb56011c945 # v1.0.9"
+
+[managed-content.".github/workflows/ci.yml"]
+template = "bakelib.spaces.github_actions:ci.yml"
+hash = "sha256:74f0afc615cfa1d47f176401e55f046b890b2f315b4a67326dad3fe77967e6ec"
+editable.pin_check_pre_release_wislertt_zerv = "f143098bff98a3ca8168cf74a478afb56011c945 # v1.0.9"
+editable.pin_tag_pre_release_wislertt_zerv = "f143098bff98a3ca8168cf74a478afb56011c945 # v1.0.9"
+editable.pin_zerv_versioning_wislertt_zerv = "f143098bff98a3ca8168cf74a478afb56011c945 # v1.0.9"
+
+[managed-content.".github/workflows/semantic-pull-request.yml"]
+template = "bakelib.spaces.github_actions:semantic-pull-request.yml"
+hash = "sha256:9377b70f41d3f50a82aff94246f213aa475e82233180c08469f42c356b08737b"
+
 [managed-content.".gitignore"]
 template = "bakelib.spaces.base:gitignore"
 hash = "sha256:418d21e2a7cb417b63c443ce1155684a7a8872ff84804de056741e889052fed0"
@@ -13,6 +31,10 @@ editable.repo = "# the Python template above ignores lib/; src/lib holds data re
 [managed-content.".pre-commit-config.yaml"]
 template = "bakelib.spaces.git_hooks:pre-commit-config.yaml"
 hash = "sha256:704b7f4767a3e7b3a0f4d8357788ff49437e557d9a6fb250c47f15c39ad011d0"
+
+[managed-content.".releaserc.mjs"]
+template = "bakelib.spaces.github_actions:releaserc.mjs"
+hash = "sha256:9a4643861d23438d8a496bb800a588ff58a277cd3f39a8d4af34febf978f8607"
 
 [managed-content.".tracker/active/.gitkeep"]
 template = "bakelib.factories:gitkeep"
@@ -48,7 +70,7 @@ editable.body = "Write here the judgement calls a review applies: each as the ru
 
 [managed-content."CONTRIBUTING.md"]
 template = "bakelib.factories:contributing.md"
-hash = "sha256:6c5b66149a8dca8c8988b4d00e0b2aebbd260720a1c81e4d22536fc2002773b0"
+hash = "sha256:1679cb70dc992dbecea2407c3a70c665efedcc18953edf3d1c18fc0f7678747b"
 editable.repo = "- Conventions (Four homes, secrets, bake verbs, conduct): [AGENTS.md](./AGENTS.md). Vocabulary: [GLOSSARY.md](./GLOSSARY.md). Decisions and their reasons: [docs/adr/](./docs/adr/).\n- Layout, link targets and where a new bake command goes: [docs/reference/layout.md](./docs/reference/layout.md).\n- What Apply, Setup, Update and Use do, and the fresh-machine steps: [docs/reference/four-times.md](./docs/reference/four-times.md).\n- What Tidy removes and the Keep lists: [docs/reference/tidy.md](./docs/reference/tidy.md).\n- How Orca launches the agents, and what its settings do: [docs/reference/orca.md](./docs/reference/orca.md).\n- `bake test` runs the unit tests and `bake test-integration` runs the slow ones in a throwaway `HOME`.\n"
 
 [managed-content."GLOSSARY-MAP.md"]
