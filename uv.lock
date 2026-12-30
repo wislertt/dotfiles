@@ -27,7 +27,7 @@ wheels = [
 
 [[package]]
 name = "bakefile"
-version = "0.0.149"
+version = "0.0.160"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "beautysh" },
@@ -42,9 +42,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "uv" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a9/51/22d090da1c13878205ecc432331c42a99ef03542e49b3752a18ff796a745/bakefile-0.0.149.tar.gz", hash = "sha256:817f9a0c3f5b6b337dcccc86c76bf5a6cc6e6cad5e2aaffaac8f2bcd1061a3c2", size = 446504, upload-time = "2026-12-28T00:17:24.79Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b5/68/9101bc0750550059a512b83933f3495dd6baa3d4ea0449804dfc8c2aabd5/bakefile-0.0.160.tar.gz", hash = "sha256:cd55b9b62fa8747143165b819f04c74df5d63ea10ddb782b8fff39b9525b6659", size = 469255, upload-time = "2026-12-30T01:52:31.66Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d5/fc/1ba82ab7a5f256e7545e53ed141d677d41f26c815f745aa1a6f2fef3f96e/bakefile-0.0.149-py3-none-any.whl", hash = "sha256:ad51a011d02fa2e40302b208bdc109979e19a97d27b1b5e2a1e0e39365f3292b", size = 496239, upload-time = "2026-12-28T00:17:23.168Z" },
+    { url = "https://files.pythonhosted.org/packages/b3/e6/619866e7e7e7d2f36e8881948f7050cc3073b10984911c8070881a5eaf5d/bakefile-0.0.160-py3-none-any.whl", hash = "sha256:16da95e5167cd1d71b1bfd14638d8c746dff4fef018b6ae3e42b1af979de2203", size = 520915, upload-time = "2026-12-30T01:52:30.099Z" },
 ]
 
 [package.optional-dependencies]
@@ -803,7 +803,7 @@ wheels = [
 
 [[package]]
 name = "typer"
-version = "0.30.1"
+version = "0.31.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "annotated-doc" },
@@ -812,9 +812,9 @@ dependencies = [
     { name = "rich" },
     { name = "shellingham" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/18/51/023fa24a8cae06262fa95852a55cf91f243b32cc353af74fe23b2cfb770a/typer-0.30.1.tar.gz", hash = "sha256:bd3dc915be19531d07f0414cef6b93353168238b323a310b48175d1c11aaedb0", size = 212779, upload-time = "2026-12-26T13:11:23.797Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f3/2c/11da05a5406c622bf10b220824d1ed1ab7bb71c354d7db32ecdd30629d61/typer-0.31.1.tar.gz", hash = "sha256:522f4f38e1ce9cc6a64a0b101e8cba74f24b474c31d9c499fcd5949ace805685", size = 215922, upload-time = "2026-12-29T23:34:52.936Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/8f/1a/2e6a4175e32b1761f722d58d0cabcf3120ba4b6f36d83600d93c67a299d8/typer-0.30.1-py3-none-any.whl", hash = "sha256:598887a1a4367d0d2ff3d94006e35a60acd410a6911c63d1df4250e70391b0bd", size = 124277, upload-time = "2026-12-26T13:11:22.272Z" },
+    { url = "https://files.pythonhosted.org/packages/49/04/effbb330d1ff4ee6a35ce8ef2ea09465ac7cc0f19c2fd055d661162b6d7b/typer-0.31.1-py3-none-any.whl", hash = "sha256:b5a177de8d2ecbb324e8793eaca60cfb7e732b50c07ccdaa6951874c3a954208", size = 124785, upload-time = "2026-12-29T23:34:51.638Z" },
 ]
 
 [[package]]
@@ -875,16 +875,16 @@ wheels = [
 
 [[package]]
 name = "zerv-version"
-version = "1.0.4"
+version = "1.0.8"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/68/9e/01ee79f44faa50c9a90f2d81eec8d60c4d8ecf6dfee6ee873a4cafe5eea8/zerv_version-1.0.4.tar.gz", hash = "sha256:cff43e9b7f5ba424654355d3d5cba5e11b875446aa8989b96b5fa1bc12274383", size = 227186, upload-time = "2026-12-24T04:11:57.239Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/77/a7/2e7da5459e113e44256fbb94ead2abea64c628abdcf433cfd8a25eed9c4c/zerv_version-1.0.8.tar.gz", hash = "sha256:226d8cf2b5a004b5e6655fe3fef6701e6517133366361e153c8b79944edae810", size = 227501, upload-time = "2026-12-29T15:44:26.114Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/28/6e/f0f118ca404f84c59a5c1d6deacf78c141f77a6d0df97ce31ecb2ca92b82/zerv_version-1.0.4-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:00a07e4ff879f9ad32177c861fdf5303cb564c505c555ae130c1f22e4e6dcffe", size = 2259768, upload-time = "2026-12-24T04:11:46.163Z" },
-    { url = "https://files.pythonhosted.org/packages/bc/56/17c01149d4bba743259cdbb015a6c28e111039ee6ae62e047be59fb67d37/zerv_version-1.0.4-py3-none-macosx_11_0_arm64.whl", hash = "sha256:93507e43d7974d64774968f0d95ed356f83b4113541ab7922af632e369049080", size = 2144946, upload-time = "2026-12-24T04:11:47.728Z" },
-    { url = "https://files.pythonhosted.org/packages/ff/61/30deab63372768fc7252430ce1258c963f4e01b5e88201d01c899abdfc5a/zerv_version-1.0.4-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:3d2852c00095d35c0d093e789dc9fe3ebf6a9855577fc1a66ec2e7f928fba7e5", size = 2215138, upload-time = "2026-12-24T04:11:48.93Z" },
-    { url = "https://files.pythonhosted.org/packages/b9/96/749436ea74b48da258df239162a705a961787a42b4680322e51dd7018d24/zerv_version-1.0.4-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:a0648ee4cec8f99f04d929917df6d3e206c5b1e458174ff31fd968aa9bb88178", size = 2371063, upload-time = "2026-12-24T04:11:50.277Z" },
-    { url = "https://files.pythonhosted.org/packages/c8/f9/9ac783e432d7a083d1d3cb526e346de63ef08d1bf6aa07a0d497f3a8166b/zerv_version-1.0.4-py3-none-musllinux_1_2_aarch64.whl", hash = "sha256:114039957d1806ec5a0b73885a0311706ae426b9147b6432edbfe594e11b6761", size = 2213201, upload-time = "2026-12-24T04:11:51.348Z" },
-    { url = "https://files.pythonhosted.org/packages/1c/d9/8025a3e12301cb2181ab18f4714fe549028774fcf46fd4a22d6b0665ba9c/zerv_version-1.0.4-py3-none-musllinux_1_2_x86_64.whl", hash = "sha256:5f2a5bd01e7ecb03ada8e098737dfb08dbc223f45a7e96c3ad5c573ef64230ff", size = 2360155, upload-time = "2026-12-24T04:11:52.59Z" },
-    { url = "https://files.pythonhosted.org/packages/be/c0/9a365f785795385bddba832329facf739eaf15b6bab8831318c9fa0cd526/zerv_version-1.0.4-py3-none-win_amd64.whl", hash = "sha256:a1bf7ef135a94d8a72ac1bf24de1d496d505dca21240e92d3141c86614240e87", size = 2292175, upload-time = "2026-12-24T04:11:54.535Z" },
-    { url = "https://files.pythonhosted.org/packages/ff/15/d592e60f008d0319ea66b7746d12e489675ee348457e36485357c39f3cb3/zerv_version-1.0.4-py3-none-win_arm64.whl", hash = "sha256:3a09dc619ae369761c384412afad5c111dac5fec4f1be207b784866584d9a876", size = 2155853, upload-time = "2026-12-24T04:11:55.913Z" },
+    { url = "https://files.pythonhosted.org/packages/15/ac/948695ce52abd6d25beb1c45d08577765fc664f72fb86a5fcaafc6524426/zerv_version-1.0.8-py3-none-macosx_10_12_x86_64.whl", hash = "sha256:175a62bb0ba6a7ac93c53f56b84a6526d76e13d9574fb09efe6f6dc496538046", size = 2258025, upload-time = "2026-12-29T15:44:15.552Z" },
+    { url = "https://files.pythonhosted.org/packages/14/cc/9ff518a5ed603dc607dcb3f781503ed9f00b9faf72dae52cf95f2b4c26b0/zerv_version-1.0.8-py3-none-macosx_11_0_arm64.whl", hash = "sha256:9b5ce8e2f5985f6561869b13142ec61f79b68860d541d74ee0dd1d0e2596676d", size = 2162096, upload-time = "2026-12-29T15:44:17.106Z" },
+    { url = "https://files.pythonhosted.org/packages/c3/4b/9e292402e6fa930b035650e929f4e737adcef982d22306dd513f092c44b6/zerv_version-1.0.8-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:e0fdfeb3e4d2a187f946c1b90fb005c20c935af6a1220635c4ba0c5cbec36568", size = 2224493, upload-time = "2026-12-29T15:44:18.276Z" },
+    { url = "https://files.pythonhosted.org/packages/34/f7/18d96b56b6565a3d8893f7f9e4e218ef247d8dea4192980859dcb2614896/zerv_version-1.0.8-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:5cf029bfa40b820a047f4db1b52055dc210312b2ec42e97321ab3527168f158a", size = 2363248, upload-time = "2026-12-29T15:44:19.491Z" },
+    { url = "https://files.pythonhosted.org/packages/9d/fb/98807cb2658c92c62b638cc26aeafd90f1d6a56b382e0156b99ed4978790/zerv_version-1.0.8-py3-none-musllinux_1_2_aarch64.whl", hash = "sha256:efd307840808ef11d91e86c428aa378bc242852b8e20b57f22a96f0ad641a895", size = 2223747, upload-time = "2026-12-29T15:44:21.166Z" },
+    { url = "https://files.pythonhosted.org/packages/e1/37/87dd62590dee2776375dcf23a8d10a03e3ab8906cffd35c9866a4950d4ed/zerv_version-1.0.8-py3-none-musllinux_1_2_x86_64.whl", hash = "sha256:79ef7c8f49cf5e4b0f2c9da3541ff39cb5417d0fad3cbd2a59134e9437f553e7", size = 2358658, upload-time = "2026-12-29T15:44:22.456Z" },
+    { url = "https://files.pythonhosted.org/packages/bc/4c/f696df58a794673336315f8ba24723de8c3219e580f7a09b078a264b2d99/zerv_version-1.0.8-py3-none-win_amd64.whl", hash = "sha256:eb905684d6ba7276c19b2bb84d1986138ac8212818df90894b41ee98dac52b03", size = 2293936, upload-time = "2026-12-29T15:44:23.604Z" },
+    { url = "https://files.pythonhosted.org/packages/ba/bc/55a4e71d79153fdf623f5b4e107e96516d82e3fe9ad5b591ae7c4ff552b9/zerv_version-1.0.8-py3-none-win_arm64.whl", hash = "sha256:b4b3fd690b25688c478b3803b084832c041c29d54b48a5e6d235f2b73ab1cfb1", size = 2168909, upload-time = "2026-12-29T15:44:24.824Z" },
 ]

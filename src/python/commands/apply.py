@@ -4,7 +4,7 @@ from typing import Annotated
 from unittest.mock import patch
 
 import typer
-from bake import command, console
+from bake import PLAIN_OUTPUT_ENV, command, console
 from bakelib import FnoxSpace
 from bakelib.refreshable_cache import SecretError
 from bakelib.refreshable_cache.fnox import seed_secret_in_env
@@ -67,14 +67,14 @@ class ApplyMixin(MacosSettingsMixin, GlobalSkillsMixin, FnoxSpace):
         cmd = ["mise", "dotfiles", "apply", *(["--force", "--yes"] if force else [])]
         if (repo.ROOT / "private" / "src").is_dir():
             cmd[1:1] = ["-E", "private"]
-        # pipes, not bake's default PTY: on a terminal mise asks to confirm and links nothing
+        # pipes, not a terminal: on a terminal mise asks to confirm and links nothing
         result = self.ctx.run(
             cmd,
             check=False,
             capture_output=True,
             stream=False,
             echo=self.ctx.dry_run,  # else bake prints a failure's output before we do
-            color=False,
+            env=PLAIN_OUTPUT_ENV,
         )
         output = "\n".join(
             part for part in (result.stdout.strip(), result.stderr.strip()) if part

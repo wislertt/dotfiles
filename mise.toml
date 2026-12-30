@@ -41,6 +41,7 @@ content = ""
 create_if_missing = true
 
 [settings]
+minimum_release_age = "1d"
 
 [settings.dotfiles]
 root = "."

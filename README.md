@@ -38,7 +38,7 @@ The Brewfile apps (`src/lib/Brewfile`, casks plus mise itself) are installed on 
 
 ## Everyday
 
-`bake update` upgrades tools and, on macOS, the Brewfile apps, only when you run it, then removes the old versions and caches it replaced (`mise prune`, `uv cache prune` and, on macOS, `brew cleanup`).
+`bake update` upgrades tools and, on macOS, the Brewfile apps, only when you run it, then removes the old versions and caches it replaced (`mise prune` and, on macOS, `brew cleanup`).
 
 `bake apply` links the dotfiles into `~`, runs every macOS settings script (so a setting the system or you reverted is repaired on every Apply; the Dock may restart), then asserts (age key present, Bitwarden token stored, each declared secret resolves). It prints no secret values, but resolving a secret may contact the secret store. If the assert fails, it reports what is missing; on a new machine `bake setup-fnox` sets up the age key and token.
 

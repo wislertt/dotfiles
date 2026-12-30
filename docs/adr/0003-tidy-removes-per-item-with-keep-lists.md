@@ -45,3 +45,7 @@ Apply, and so Setup, removes a skill link that Tidy would remove, when the skill
 - `--check` covers the cache tiers too: it shows each tool's preview, or the command when there is none, and fails only on a Stray.
 
 Everything else above stands.
+
+## Amendment (2026-12-29): Update keeps the uv cache
+
+Update no longer runs `uv cache prune`. It also deletes the environments of bakefiles with inline dependencies, live ones included, so each daily update made every such repo rebuild its own. bake removes the orphaned ones itself since 0.0.148, and `bake tidy -s` still prunes the cache.

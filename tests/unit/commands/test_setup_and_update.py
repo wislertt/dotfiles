@@ -363,12 +363,13 @@ def _removals(fake_ctx: FakeCtx) -> list[list[str]]:
     ]
 
 
-def test_update_prunes_old_tool_versions_and_uv_cache_after_upgrading(
+def test_update_prunes_old_tool_versions_after_upgrading_and_keeps_the_uv_cache(
     bakebook: bakefile.MyBakebook, fake_ctx: FakeCtx
 ) -> None:
     _run(bakebook, fake_ctx, "update", "tools")
     commands = [" ".join(c) for c in fake_ctx.commands]
-    assert commands[-2:] == ["mise prune --yes", "uv cache prune"]
+    assert commands[-1] == "mise prune --yes"
+    assert "uv cache prune" not in commands
     assert commands.index("mise upgrade") < commands.index("mise prune --yes")
 
 
