@@ -1,3 +1,4 @@
-rules:
-    # stay on -latest: the fresh-machine job exists to catch new images, and nothing flags a stale pin
-    mutable-runner-label: off
+ignores:
+    - file: .github/workflows/test-e2e-fresh-machine.yml
+      rule: mutable-runner-label
+      reason: stays on -latest to catch new images, and nothing flags a stale pin

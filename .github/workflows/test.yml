@@ -16,7 +16,9 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                os: [ubuntu-latest, macos-latest]
+                # macOS stays on -latest: nothing flags a stale pin
+                # arbitre ignore=mutable-runner-label
+                os: [ubuntu-26.04, macos-latest]
         runs-on: ${{ matrix.os }}
         timeout-minutes: 20
         steps:
@@ -42,7 +44,9 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                os: [ubuntu-latest, macos-latest]
+                # macOS stays on -latest: nothing flags a stale pin
+                # arbitre ignore=mutable-runner-label
+                os: [ubuntu-26.04, macos-latest]
         runs-on: ${{ matrix.os }}
         timeout-minutes: 20
         steps:
