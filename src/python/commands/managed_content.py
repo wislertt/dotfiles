@@ -13,7 +13,6 @@ from bakelib.spaces.github_actions import (
     ZervFlowJobs,
     ZervFlowWorkflow,
 )
-from bakelib.spaces.github_settings import GitHubLabel
 
 LINT_WORKFLOW = ".github/workflows/lint.yml"
 
@@ -26,24 +25,6 @@ secrets:
 """,
 )
 CHECKS = [ZERV_TEST, ZERV_LINT, FRESH_MACHINE]
-
-# The Settings app deletes every label the settings file lacks; the flow declares its own
-GITHUB_LABELS = [
-    GitHubLabel(
-        "accessibility", "f143ab", "Barrier affecting people with disabilities"
-    ),
-    GitHubLabel("bug", "d73a4a", "Something isn't working"),
-    GitHubLabel(
-        "documentation", "0075ca", "Improvements or additions to documentation"
-    ),
-    GitHubLabel("duplicate", "cfd3d7", "This issue or pull request already exists"),
-    GitHubLabel("enhancement", "a2eeef", "New feature or request"),
-    GitHubLabel("good first issue", "7057ff", "Good for newcomers"),
-    GitHubLabel("help wanted", "008672", "Extra attention is needed"),
-    GitHubLabel("invalid", "e4e669", "This doesn't seem right"),
-    GitHubLabel("question", "d876e3", "Further information is requested"),
-    GitHubLabel("wontfix", "ffffff", "This will not be worked on"),
-]
 
 CONTRIBUTING_WORKFLOW = """\
 - A push while CD runs waits its turn: cancelling semantic-release halfway leaves a half-done release.
@@ -64,9 +45,6 @@ class ManagedContentMixin(
         cd=ZervFlowWorkflow(versioning=ZERV_CD_VERSIONING, checks=CHECKS),
         workflows={LINT_WORKFLOW: ZERV_WORKFLOWS[LINT_WORKFLOW]},
     )
-
-    def _get_github_labels(self) -> list[GitHubLabel]:
-        return [*super()._get_github_labels(), *GITHUB_LABELS]
 
     def _get_contributing_workflow(self) -> str | None:
         return f"{super()._get_contributing_workflow()}\n{CONTRIBUTING_WORKFLOW}"
