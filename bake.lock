@@ -23,6 +23,10 @@ editable.pin_check_pre_release_wislertt_zerv = "f143098bff98a3ca8168cf74a478afb5
 editable.pin_tag_pre_release_wislertt_zerv = "f143098bff98a3ca8168cf74a478afb56011c945 # v1.0.9"
 editable.pin_zerv_versioning_wislertt_zerv = "f143098bff98a3ca8168cf74a478afb56011c945 # v1.0.9"
 
+[managed-content.".github/workflows/security.yml"]
+template = "bakelib.spaces.github_actions:security.yml"
+hash = "sha256:1339769f73ccc9efab354e139446950ca1d083b9ec9499e779b577a0d88a7cb3"
+
 [managed-content.".github/workflows/semantic-pull-request.yml"]
 template = "bakelib.spaces.github_actions:semantic-pull-request.yml"
 hash = "sha256:9377b70f41d3f50a82aff94246f213aa475e82233180c08469f42c356b08737b"

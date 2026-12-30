@@ -3,7 +3,6 @@ from bakelib import (
     ZervFlowFactory,
     ZervFlowGitHubSettingsSpace,
 )
-from bakelib.managed_content import ManagedFile
 from bakelib.spaces.github_actions import (
     ZERV_CD_VERSIONING,
     ZERV_CI_VERSIONING,
@@ -13,8 +12,6 @@ from bakelib.spaces.github_actions import (
     ZervFlowWorkflow,
 )
 from bakelib.spaces.github_settings import GitHubLabel
-
-SECURITY_WORKFLOW = ".github/workflows/security.yml"
 
 PRE_COMMIT = ZervFlowJob("pre-commit", "uses: $/.github/workflows/pre-commit.yml\n")
 FRESH_MACHINE = ZervFlowJob(
@@ -63,11 +60,6 @@ class ManagedContentMixin(
         ci=ZervFlowWorkflow(versioning=ZERV_CI_VERSIONING, checks=CHECKS),
         cd=ZervFlowWorkflow(versioning=ZERV_CD_VERSIONING, checks=CHECKS),
     )
-
-    def _get_managed_files(self) -> dict[str, ManagedFile]:
-        files = super()._get_managed_files()
-        # TODO: add name: to trivy-scan in bakefile's security.yml template, then drop this detach
-        return {**files, SECURITY_WORKFLOW: files[SECURITY_WORKFLOW].detach()}
 
     def _get_github_labels(self) -> list[GitHubLabel]:
         return [*super()._get_github_labels(), *GITHUB_LABELS]
