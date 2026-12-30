@@ -1,4 +1,8 @@
-from bakelib import SecurityGitHubActionsSpace, ZervFlowFactory
+from bakelib import (
+    SecurityGitHubActionsSpace,
+    ZervFlowFactory,
+    ZervFlowGitHubSettingsSpace,
+)
 from bakelib.managed_content import ManagedFile
 from bakelib.spaces.github_actions import (
     ZERV_CD_VERSIONING,
@@ -8,6 +12,7 @@ from bakelib.spaces.github_actions import (
     ZervFlowJobs,
     ZervFlowWorkflow,
 )
+from bakelib.spaces.github_settings import GitHubLabel
 
 SECURITY_WORKFLOW = ".github/workflows/security.yml"
 
@@ -22,6 +27,24 @@ secrets:
 )
 CHECKS = [ZERV_TEST, PRE_COMMIT, FRESH_MACHINE]
 
+# The Settings app deletes every label the settings file lacks; the flow declares its own
+GITHUB_LABELS = [
+    GitHubLabel(
+        "accessibility", "f143ab", "Barrier affecting people with disabilities"
+    ),
+    GitHubLabel("bug", "d73a4a", "Something isn't working"),
+    GitHubLabel(
+        "documentation", "0075ca", "Improvements or additions to documentation"
+    ),
+    GitHubLabel("duplicate", "cfd3d7", "This issue or pull request already exists"),
+    GitHubLabel("enhancement", "a2eeef", "New feature or request"),
+    GitHubLabel("good first issue", "7057ff", "Good for newcomers"),
+    GitHubLabel("help wanted", "008672", "Extra attention is needed"),
+    GitHubLabel("invalid", "e4e669", "This doesn't seem right"),
+    GitHubLabel("question", "d876e3", "Further information is requested"),
+    GitHubLabel("wontfix", "ffffff", "This will not be worked on"),
+]
+
 CONTRIBUTING_WORKFLOW = """\
 - A push while CD runs waits its turn: cancelling semantic-release halfway leaves a half-done release.
 - Each machine commits dotfiles work to its Working branch, `working-<machine tag>`, in both repos: `bake -g commit` from any directory, with `--push` to back it up.
@@ -32,7 +55,9 @@ CONTRIBUTING_WORKFLOW = """\
 - A change only CI can check (CI workflows, bootstrap, anything only Linux CI runs) lands through a PR instead, public first: Sync opens each PR as a draft, waits for CI, marks it ready and squash merges it, then bumps public's pointer and finishes as a local landing does. A failing check stops it with the PR open, and the next `/sync-dotfiles` resumes it. `/sync-dotfiles pr` or `local` overrides the choice. Why work lands locally by default: [docs/adr/0005-work-lands-locally-by-default.md](./docs/adr/0005-work-lands-locally-by-default.md)."""
 
 
-class ManagedContentMixin(ZervFlowFactory, SecurityGitHubActionsSpace):
+class ManagedContentMixin(
+    ZervFlowGitHubSettingsSpace, ZervFlowFactory, SecurityGitHubActionsSpace
+):
     # test.yml stays hand-written: bakelib's adds Codecov and SonarQube uploads this repo has no project for
     zerv_flow = ZervFlowJobs(
         ci=ZervFlowWorkflow(versioning=ZERV_CI_VERSIONING, checks=CHECKS),
@@ -43,6 +68,9 @@ class ManagedContentMixin(ZervFlowFactory, SecurityGitHubActionsSpace):
         files = super()._get_managed_files()
         # TODO: add name: to trivy-scan in bakefile's security.yml template, then drop this detach
         return {**files, SECURITY_WORKFLOW: files[SECURITY_WORKFLOW].detach()}
+
+    def _get_github_labels(self) -> list[GitHubLabel]:
+        return [*super()._get_github_labels(), *GITHUB_LABELS]
 
     def _get_contributing_workflow(self) -> str | None:
         return f"{super()._get_contributing_workflow()}\n{CONTRIBUTING_WORKFLOW}"
