@@ -58,8 +58,8 @@ jobs:
     test:
         uses: $/.github/workflows/test.yml
 
-    pre-commit:
-        uses: $/.github/workflows/pre-commit.yml
+    lint:
+        uses: $/.github/workflows/lint.yml
 
     test-e2e-fresh-machine:
         uses: $/.github/workflows/test-e2e-fresh-machine.yml

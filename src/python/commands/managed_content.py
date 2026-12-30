@@ -6,14 +6,17 @@ from bakelib import (
 from bakelib.spaces.github_actions import (
     ZERV_CD_VERSIONING,
     ZERV_CI_VERSIONING,
+    ZERV_LINT,
     ZERV_TEST,
+    ZERV_WORKFLOWS,
     ZervFlowJob,
     ZervFlowJobs,
     ZervFlowWorkflow,
 )
 from bakelib.spaces.github_settings import GitHubLabel
 
-PRE_COMMIT = ZervFlowJob("pre-commit", "uses: $/.github/workflows/pre-commit.yml\n")
+LINT_WORKFLOW = ".github/workflows/lint.yml"
+
 FRESH_MACHINE = ZervFlowJob(
     "test-e2e-fresh-machine",
     """\
@@ -22,7 +25,7 @@ secrets:
     BWS_ACCESS_TOKEN: ${{ secrets.BWS_ACCESS_TOKEN }} # resolved from the called job's development environment
 """,
 )
-CHECKS = [ZERV_TEST, PRE_COMMIT, FRESH_MACHINE]
+CHECKS = [ZERV_TEST, ZERV_LINT, FRESH_MACHINE]
 
 # The Settings app deletes every label the settings file lacks; the flow declares its own
 GITHUB_LABELS = [
@@ -59,6 +62,7 @@ class ManagedContentMixin(
     zerv_flow = ZervFlowJobs(
         ci=ZervFlowWorkflow(versioning=ZERV_CI_VERSIONING, checks=CHECKS),
         cd=ZervFlowWorkflow(versioning=ZERV_CD_VERSIONING, checks=CHECKS),
+        workflows={LINT_WORKFLOW: ZERV_WORKFLOWS[LINT_WORKFLOW]},
     )
 
     def _get_github_labels(self) -> list[GitHubLabel]:

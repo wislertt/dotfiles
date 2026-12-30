@@ -3,12 +3,25 @@ from functools import partial
 from pathlib import Path
 
 from bake import console
-from bakelib import LintStep, LintSteps, PythonSpace
+from bakelib import CiStep, LintStep, LintSteps, PythonSpace
 
 from src.python.core import brewfiles, dotfile_entries, machines, repo, shell_files
 
+INSTALL_ZSH = CiStep(
+    "after_install",
+    """\
+- name: install-zsh
+  # `bake lint` runs `zsh -n`, and the Ubuntu runner ships without zsh
+  run: sudo apt-get install -y zsh
+""",
+    frozenset({"lint"}),
+)
+
 
 class LintMixin(PythonSpace):
+    def _get_ci_steps(self) -> dict[str, CiStep]:
+        return {**super()._get_ci_steps(), "install-zsh": INSTALL_ZSH}
+
     def _get_lint_steps(self, **options: object) -> LintSteps:
         check = partial(LintStep, tier="fast", at="check", parallel=True)
         return (
