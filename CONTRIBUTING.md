@@ -21,6 +21,12 @@
 
 ## Workflow
 
+- Releases are cut from the `main` branch.
+- CI runs these checks on a pull request: `test`, `lint`, `test-e2e-fresh-machine`.
+- CI gives each pull request a version with zerv.
+- On a pull request from a fork, CI skips the generated jobs that deploy or write, such as `tag-pre-release`. A skipped job there is not a failure.
+- A push to `main` runs CD: semantic-release cuts the next `vX.Y.Z` tag and a GitHub release when one is due.
+- A push while CD runs waits its turn: cancelling semantic-release halfway leaves a half-done release.
 - Each machine commits dotfiles work to its Working branch, `working-<machine tag>`, in both repos: `bake -g commit` from any directory, with `--push` to back it up.
 - A new worktree has an empty `private/`. Fill it before any `bake update` or `bake setup-dev` there: one that starts with it empty can drop the private Global skills. Run `git submodule update --init private`; when the pinned commit is not pushed, fetch it from the main checkout: `git -c protocol.file.allow=always -c submodule.private.url=<main checkout>/private submodule update --init private`, then point its `origin` back at GitHub, so a later push does not land in the main checkout: `git -C private remote set-url origin https://github.com/wislertt/dotfiles-private.git`.
 - Then, in the new worktree, run `uv sync --all-extras --all-groups --frozen`, and set `MISE_TRUSTED_CONFIG_PATHS=<worktree>:<worktree>/private` on `bake` and `git commit`, which trusts its mise configs without writing trust state.

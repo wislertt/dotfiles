@@ -1,3 +1,4 @@
+# managed by bakefile; run `bake mc view <path>` to see what you may edit
 name: cd
 
 on:
@@ -6,40 +7,43 @@ on:
             - main
     workflow_dispatch:
 
-permissions: {}
+permissions:
+    contents: read
 
-# a new push waits: cancelling semantic-release halfway leaves a half-done release
 concurrency:
-    group: ${{ github.workflow }}-caller-${{ github.ref }}
+    group: cd-caller-${{ github.ref }}
     cancel-in-progress: false
+    queue: max # every merge's run waits its turn, so none drops its checks
 
 jobs:
     # ====================================================
-    # Versioning and Release
+    # Versioning
     # ====================================================
     semantic-release:
         name: semantic-release
+        if: ${{ (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) }}
         permissions:
-            contents: write # push the release commit and tag
-            issues: write # comment on the issues a release closes
+            contents: write # push the release tag and the GitHub release
+            issues: write # comment on the issues a release resolves
             pull-requests: write # comment on the pull requests a release includes
-        uses: wislertt/zerv/.github/workflows/shared-semantic-release.yml@8369f18fbe0b3f06882c70b1fb8511c9272c4ecf # v1.0.6
+        uses: wislertt/zerv/.github/workflows/shared-semantic-release.yml@f143098bff98a3ca8168cf74a478afb56011c945 # v1.0.9
         with:
             allowed_workflow_dispatch_branches: '["main"]'
             fail_on_invalid_workflow_dispatch_ref: true
 
     zerv-versioning:
+        name: zerv-versioning
         needs: semantic-release
-        permissions:
-            contents: read
-        if: ${{ needs.semantic-release.outputs.is_valid_semantic_release == 'true' }}
-        uses: wislertt/zerv/.github/workflows/shared-zerv-versioning.yml@8369f18fbe0b3f06882c70b1fb8511c9272c4ecf # v1.0.6
+        if: ${{ needs.semantic-release.outputs.new_release_version != '' }}
+        uses: wislertt/zerv/.github/workflows/shared-zerv-versioning.yml@f143098bff98a3ca8168cf74a478afb56011c945 # v1.0.9
 
     create-version-prefix-tags:
-        needs: zerv-versioning
+        name: create-version-prefix-tags
+        needs: [semantic-release, zerv-versioning]
+        if: ${{ needs.semantic-release.outputs.new_release_published == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) }}
         permissions:
-            contents: write # push the major and major.minor tags
-        uses: wislertt/zerv/.github/workflows/shared-create-tags.yml@8369f18fbe0b3f06882c70b1fb8511c9272c4ecf # v1.0.6
+            contents: write # push the version prefix tags
+        uses: wislertt/zerv/.github/workflows/shared-create-tags.yml@f143098bff98a3ca8168cf74a478afb56011c945 # v1.0.9
         with:
             tags: >-
                 [
@@ -47,22 +51,20 @@ jobs:
                   "${{ fromJson(needs.zerv-versioning.outputs.versions).v_major_minor }}"
                 ]
 
+    # additional jobs
+
     # ====================================================
-    # Test and Lint
+    # Checks
     # ====================================================
     test:
-        permissions:
-            contents: read
         uses: $/.github/workflows/test.yml
 
-    pre-commit:
-        permissions:
-            contents: read
-        uses: $/.github/workflows/pre-commit.yml
+    lint:
+        uses: $/.github/workflows/lint.yml
 
     test-e2e-fresh-machine:
-        permissions:
-            contents: read
         uses: $/.github/workflows/test-e2e-fresh-machine.yml
         secrets:
             BWS_ACCESS_TOKEN: ${{ secrets.BWS_ACCESS_TOKEN }} # resolved from the called job's development environment
+
+    # additional jobs

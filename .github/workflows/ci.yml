@@ -1,36 +1,39 @@
+# managed by bakefile; run `bake mc view <path>` to see what you may edit
 name: ci
 
 on:
     pull_request:
         types: [opened, synchronize, reopened]
+    workflow_dispatch:
 
-permissions: {}
+permissions:
+    contents: read
 
 concurrency:
-    group: ${{ github.workflow }}-caller-${{ github.event.pull_request.number || github.ref }}
+    group: ci-caller-${{ github.event.pull_request.number || github.ref }}
     cancel-in-progress: true
 
 jobs:
     # ====================================================
-    # Versioning and Release
+    # Versioning
     # ====================================================
     check-pre-release:
         name: check-pre-release
         permissions:
             contents: read
             pull-requests: read # read the pre-release label of the pull request
-        uses: wislertt/zerv/.github/workflows/shared-check-pr-label-and-branch.yml@8369f18fbe0b3f06882c70b1fb8511c9272c4ecf # v1.0.6
+        uses: wislertt/zerv/.github/workflows/shared-check-pr-label-and-branch.yml@f143098bff98a3ca8168cf74a478afb56011c945 # v1.0.9
         with:
             target_label: "pre-release"
-            branch_prefixes: '["release/"]'
+            # a run without a pull request, such as a manual one, has no labels
+            labels: ${{ !github.event.pull_request && '[]' || '' }}
+            branch_prefixes: '["release/", "beta/"]'
             branch_names: '["develop"]'
 
     zerv-versioning:
         name: zerv-versioning
         needs: check-pre-release
-        permissions:
-            contents: read
-        uses: wislertt/zerv/.github/workflows/shared-zerv-versioning.yml@8369f18fbe0b3f06882c70b1fb8511c9272c4ecf # v1.0.6
+        uses: wislertt/zerv/.github/workflows/shared-zerv-versioning.yml@f143098bff98a3ca8168cf74a478afb56011c945 # v1.0.9
         with:
             schema: >-
                 ${{ (needs.check-pre-release.outputs.is_valid == 'true'
@@ -40,29 +43,27 @@ jobs:
     tag-pre-release:
         name: tag-pre-release
         needs: [zerv-versioning, check-pre-release]
+        if: ${{ github.event_name != 'workflow_dispatch' && needs.check-pre-release.outputs.is_valid == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) }}
         permissions:
             contents: write # push the pre-release tag
-        if: ${{ needs.check-pre-release.outputs.is_valid == 'true' }}
-        uses: wislertt/zerv/.github/workflows/shared-create-tags.yml@8369f18fbe0b3f06882c70b1fb8511c9272c4ecf # v1.0.6
+        uses: wislertt/zerv/.github/workflows/shared-create-tags.yml@f143098bff98a3ca8168cf74a478afb56011c945 # v1.0.9
         with:
             tags: '["${{ fromJson(needs.zerv-versioning.outputs.versions).v_semver }}"]'
 
+    # additional jobs
+
     # ====================================================
-    # Test and Lint
+    # Checks
     # ====================================================
     test:
-        permissions:
-            contents: read
         uses: $/.github/workflows/test.yml
 
-    pre-commit:
-        permissions:
-            contents: read
-        uses: $/.github/workflows/pre-commit.yml
+    lint:
+        uses: $/.github/workflows/lint.yml
 
     test-e2e-fresh-machine:
-        permissions:
-            contents: read
         uses: $/.github/workflows/test-e2e-fresh-machine.yml
         secrets:
             BWS_ACCESS_TOKEN: ${{ secrets.BWS_ACCESS_TOKEN }} # resolved from the called job's development environment
+
+    # additional jobs

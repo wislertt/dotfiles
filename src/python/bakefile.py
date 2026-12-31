@@ -8,6 +8,8 @@ from bakelib import (
     PythonSpace,
     RenovateSpace,
     SubmodulesSpace,
+    ZervFlowFactory,
+    ZervFlowGitHubSettingsSpace,
 )
 
 from src.python.commands.apply import ApplyMixin
@@ -40,6 +42,8 @@ class MyBakebook(
     BwsMixin,
     MachineMixin,
     ManagedContentMixin,
+    ZervFlowGitHubSettingsSpace,
+    ZervFlowFactory,
     RenovateSpace,
     PreCommitSpace,
     FnoxSpace,

@@ -35,7 +35,7 @@ A path written as private's `src/` is in the `private/` submodule, which mirrors
 
 ## Bake code
 
-- The root `bakefile.py` re-exports `src/python/bakefile.py`, which only composes the command mixins into the bakebook, the bakelib Spaces and the Factories (`LocalMarkdownTrackerFactory`, `BaseFactory`).
+- The root `bakefile.py` re-exports `src/python/bakefile.py`, which only composes the command mixins into the bakebook, the bakelib Spaces and the Factories (`ZervFlowFactory`, `LocalMarkdownTrackerFactory`, `BaseFactory`).
 - A new bake command (or bakelib hook family) is a new mixin in `src/python/commands/`, its pure logic (no bakelib import) goes in `src/python/core/`, and the mixin is added to the bakebook. Paths start from `core.repo.ROOT`. Tests mirror the layers in `tests/unit/commands/` and `tests/unit/core/`.
 - The Workflow section of `CONTRIBUTING.md` comes from `CONTRIBUTING_WORKFLOW` in `src/python/commands/managed_content.py`: edit it there and run `bake mc sync`, which also updates `bake.lock`.
 - The exception is `RepoSkillsMixin` (`src/python/commands/poc/repo_skills.py`, core in `src/python/core/poc/`): a PoC library mixin for other repos' bakebooks, kept out of this bakebook and importing only the shared skills core, waiting to move to bakelib when a repo first needs Repo skills.
